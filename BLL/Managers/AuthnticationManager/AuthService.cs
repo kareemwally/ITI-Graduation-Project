@@ -1,4 +1,5 @@
-﻿using BLL.DTOs.AuthnticationDTOs;
+﻿using BLL.AI;
+using BLL.DTOs.AuthnticationDTOs;
 using BLL.DTOs.Common;
 using BLL.Managers.AuthnticationManager;
 using BLL.Managers.CloudinaryManager;
@@ -19,20 +20,17 @@ namespace BLL.Managers.AuthenticationManager
     {
         private readonly UserManager<User> _userManager;
         private readonly IUnitOfWork _unitOfWork;
-        private readonly ICloudinaryService _cloudinaryService;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
 
         public AuthService(
             UserManager<User> userManager,
             IUnitOfWork unitOfWork,
-            ICloudinaryService cloudinaryService,
             IEmailService emailService,
             IConfiguration configuration)
         {
             _userManager = userManager;
             _unitOfWork = unitOfWork;
-            _cloudinaryService = cloudinaryService;
             _emailService = emailService;
             _configuration = configuration;
         }
@@ -42,6 +40,21 @@ namespace BLL.Managers.AuthenticationManager
             var userExists = await _userManager.FindByEmailAsync(request.Email);
             if (userExists != null)
                 throw new EmailAlreadyExistsException();
+
+            // Validate the KYB files (<=5MB, .PNG/.JPG/.PDF) before creating anything.
+            var kybFiles = new (IFormFile file, string type)[]
+            {
+                (request.CommercialRegistryFile, "CommercialRegistry"),
+                (request.TaxCardFile, "TaxCard"),
+                (request.NationalIdFile, "NationalId"),
+                (request.SelfieWithIdFile, "SelfieWithId")
+            };
+            foreach (var (file, _) in kybFiles)
+            {
+                var error = KybUpload.Validate(file);
+                if (error is not null)
+                    return BaseResponse.Failure(error, statusCode: 400);
+            }
 
             using var transaction = await _unitOfWork.BeginTransactionAsync();
 
@@ -85,29 +98,54 @@ namespace BLL.Managers.AuthenticationManager
                 await _unitOfWork.Repository<Factory>().AddAsync(factory);
                 await _unitOfWork.SaveChangesAsync();
 
-                var commercialRegistryTask = _cloudinaryService.UploadFileAsync(request.CommercialRegistryFile, "Documents");
-                var taxCardTask = _cloudinaryService.UploadFileAsync(request.TaxCardFile, "Documents");
-                var nationalIdTask = _cloudinaryService.UploadFileAsync(request.NationalIdFile, "Documents");
-                var selfieWithIdTask = _cloudinaryService.UploadFileAsync(request.SelfieWithIdFile, "Documents");
-
-                await Task.WhenAll(commercialRegistryTask, taxCardTask, nationalIdTask, selfieWithIdTask);
-
-                var documents = new List<Document>
+                // Hold the KYB documents in the database until the admin decides. On approval they
+                // are moved to permanent storage (Cloudinary); on rejection they are discarded.
+                var pendingDocuments = new List<PendingDocument>();
+                foreach (var (file, type) in kybFiles)
                 {
-                    new Document { FactoryId = factory.Id, DocumentType = "CommercialRegistry", FileUrl = await commercialRegistryTask },
-                    new Document { FactoryId = factory.Id, DocumentType = "TaxCard", FileUrl = await taxCardTask },
-                    new Document { FactoryId = factory.Id, DocumentType = "NationalId", FileUrl = await nationalIdTask },
-                    new Document { FactoryId = factory.Id, DocumentType = "SelfieWithId", FileUrl = await selfieWithIdTask }
-                };
+                    pendingDocuments.Add(new PendingDocument
+                    {
+                        FactoryId = factory.Id,
+                        DocumentType = type,
+                        FileName = file.FileName,
+                        ContentType = file.ContentType,
+                        SizeBytes = file.Length,
+                        Data = await KybUpload.ToBytesAsync(file),
+                        UploadedAt = DateTime.UtcNow
+                    });
+                }
+                await _unitOfWork.Repository<PendingDocument>().AddRangeAsync(pendingDocuments);
 
-                await _unitOfWork.Repository<Document>().AddRangeAsync(documents);
+                // Open the verification case for the admin, attaching the AI extraction the
+                // applicant reviewed during the extract step (when the frontend passed it back).
+                var recommendation = AIRecommendation.Review;
+                if (!string.IsNullOrWhiteSpace(request.Recommendation))
+                    Enum.TryParse(request.Recommendation, ignoreCase: true, out recommendation);
+
+                var verificationCase = new VerificationCase
+                {
+                    FactoryId = factory.Id,
+                    Status = VerificationCaseStatus.UnderReview,
+                    CreatedAt = DateTime.UtcNow,
+                    AIVerificationResult = new AIVerificationResult
+                    {
+                        ExtractedFields = string.IsNullOrWhiteSpace(request.ExtractedFields) ? "{}" : request.ExtractedFields,
+                        ConfidenceScore = Math.Clamp(request.ConfidenceScore ?? 0m, 0m, 1m),
+                        Mismatches = string.IsNullOrWhiteSpace(request.Mismatches) ? null : request.Mismatches,
+                        AIRecommendation = recommendation,
+                        ModelVersion = string.IsNullOrWhiteSpace(request.ModelVersion) ? "unspecified" : request.ModelVersion,
+                        CreatedAt = DateTime.UtcNow
+                    }
+                };
+                await _unitOfWork.Repository<VerificationCase>().AddAsync(verificationCase);
+
                 await _unitOfWork.SaveChangesAsync();
 
                 await transaction.CommitAsync();
 
                 await SendConfirmationEmailAsync(request, user);
 
-                return BaseResponse.Success("تم تسجيل طلب المصنع بنجاح، يرجى مراجعة بريدك الإلكتروني لتفعيل الحساب.");
+                return BaseResponse.Success("تم تسجيل طلب المصنع بنجاح، يرجى مراجعة بريدك الإلكتروني لتفعيل الحساب. سيتم مراجعة مستنداتك من قبل الإدارة.");
             }
             catch (Exception ex)
             {

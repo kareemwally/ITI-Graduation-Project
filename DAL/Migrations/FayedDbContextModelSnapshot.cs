@@ -860,6 +860,49 @@ namespace DAL.Migrations
                     b.ToTable("Orders", (string)null);
                 });
 
+            modelBuilder.Entity("DAL.Models.PendingDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("FactoryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FactoryId");
+
+                    b.ToTable("PendingDocuments", (string)null);
+                });
+
             modelBuilder.Entity("DAL.Models.Review", b =>
                 {
                     b.Property<int>("Id")
@@ -1350,7 +1393,7 @@ namespace DAL.Migrations
 
             modelBuilder.Entity("DAL.Models.Factory", b =>
                 {
-                    b.HasOne("DAL.Models.City", null)
+                    b.HasOne("DAL.Models.City", "City")
                         .WithMany("Factories")
                         .HasForeignKey("CityId");
 
@@ -1363,6 +1406,8 @@ namespace DAL.Migrations
                         .HasForeignKey("DAL.Models.Factory", "UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("City");
 
                     b.Navigation("Owner");
                 });
@@ -1451,6 +1496,17 @@ namespace DAL.Migrations
                     b.Navigation("Listing");
 
                     b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("DAL.Models.PendingDocument", b =>
+                {
+                    b.HasOne("DAL.Models.Factory", "Factory")
+                        .WithMany()
+                        .HasForeignKey("FactoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Factory");
                 });
 
             modelBuilder.Entity("DAL.Models.Review", b =>

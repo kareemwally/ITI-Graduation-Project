@@ -1,13 +1,11 @@
 namespace BLL.DTOs.Verification
 {
     /// <summary>
-    /// Result of the "verify-first" extraction step: what the AI gateway read from the uploaded
-    /// KYB documents. Returned to the frontend for the user to review before anything is stored.
+    /// Result of the pre-registration extraction step: what the AI gateway read from the uploaded
+    /// KYB documents. Returned to the frontend for the applicant to review before registering.
     /// </summary>
     public class KybExtractionResultDto
     {
-        public int FactoryId { get; set; }
-
         /// <summary>JSON object of fields the model read from the documents.</summary>
         public string ExtractedFields { get; set; } = "{}";
 

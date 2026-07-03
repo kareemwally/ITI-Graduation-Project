@@ -33,17 +33,11 @@ namespace BLL.Managers.Verification
             _cloudinary = cloudinary;
         }
 
-        // ── Verify-first: extract straight from the upload, store nothing ──────────────────────
+        // ── Pre-registration: extract straight from the upload, store nothing ──────────────────
         public async Task<BaseResponse<KybExtractionResultDto>> ExtractFromUploadAsync(
-            int requestingUserId, IReadOnlyList<IFormFile> files,
-            CancellationToken cancellationToken = default)
+            KybExtractRequest request, CancellationToken cancellationToken = default)
         {
-            // A Factory user owns exactly one factory — resolve it from the caller, not the URL.
-            var factory = await _uow.Repository<Factory>().FirstOrDefaultAsync(f => f.UserId == requestingUserId);
-            if (factory is null)
-                return BaseResponse<KybExtractionResultDto>.Failure(
-                    "You don't have a factory yet. Register a factory first.", statusCode: 404);
-
+            var files = request.Files;
             if (files is null || files.Count == 0)
                 return BaseResponse<KybExtractionResultDto>.Failure(
                     "At least one KYB document is required.", statusCode: 400);
@@ -65,14 +59,17 @@ namespace BLL.Managers.Verification
                 .Select(f => ("document", f.FileName))
                 .ToList();
 
-            var outcome = await AnalyzeAsync(factory, attachments, descriptors, cancellationToken);
+            var declared = new DeclaredData(
+                request.LegalName, request.CommercialRegistryNo, request.TaxCardNo,
+                request.Address, request.Sector, request.OwnerName, request.NationalId);
+
+            var outcome = await AnalyzeAsync(declared, attachments, descriptors, cancellationToken);
             if (outcome.Error is not null)
                 return BaseResponse<KybExtractionResultDto>.Failure(outcome.Error, statusCode: 502);
 
             var analysis = outcome.Analysis!;
             var dto = new KybExtractionResultDto
             {
-                FactoryId = factory.Id,
                 ExtractedFields = analysis.ExtractedFields,
                 ConfidenceScore = analysis.ConfidenceScore,
                 Mismatches = analysis.Mismatches,
@@ -89,65 +86,7 @@ namespace BLL.Managers.Verification
             return BaseResponse<KybExtractionResultDto>.Success(dto, "KYB documents analyzed.");
         }
 
-        // ── Confirm: persist the (re-sent) documents + the approved extraction ─────────────────
-        public async Task<BaseResponse<AiVerificationResultDto>> ConfirmAndStoreAsync(
-            int requestingUserId, IReadOnlyList<IFormFile> files, KybConfirmRequest request,
-            CancellationToken cancellationToken = default)
-        {
-            var factory = await _uow.Repository<Factory>().FirstOrDefaultAsync(f => f.UserId == requestingUserId);
-            if (factory is null)
-                return BaseResponse<AiVerificationResultDto>.Failure(
-                    "You don't have a factory yet. Register a factory first.", statusCode: 404);
-
-            if (files is null || files.Count == 0)
-                return BaseResponse<AiVerificationResultDto>.Failure(
-                    "The documents must be re-sent to be stored.", statusCode: 400);
-
-            foreach (var file in files)
-            {
-                var error = KybUpload.Validate(file);
-                if (error is not null)
-                    return BaseResponse<AiVerificationResultDto>.Failure(error, statusCode: 400);
-            }
-
-            // 1. Upload each document to Cloudinary and record it.
-            var docRepo = _uow.Repository<Document>();
-            for (var i = 0; i < files.Count; i++)
-            {
-                var file = files[i];
-                string url;
-                try
-                {
-                    url = await _cloudinary.UploadFileAsync(file, $"factories/{factory.Id}/kyb");
-                }
-                catch (Exception ex)
-                {
-                    return BaseResponse<AiVerificationResultDto>.Failure(
-                        $"File upload failed: {ex.Message}", statusCode: 502);
-                }
-
-                if (string.IsNullOrWhiteSpace(url))
-                    return BaseResponse<AiVerificationResultDto>.Failure("File upload failed.", statusCode: 502);
-
-                await docRepo.AddAsync(new Document
-                {
-                    FactoryId = factory.Id,
-                    DocumentType = DocumentTypeFor(request.DocumentTypes, i),
-                    FileUrl = url,
-                    UploadedAt = DateTime.UtcNow
-                });
-            }
-
-            // 2. Persist the approved AI extraction onto a verification case (advisory; officer decides).
-            var analysis = AnalysisResult.FromConfirmRequest(request);
-            var (aiResult, caseId) = await PersistAnalysisAsync(
-                factory.Id, analysis, request.ModelVersion ?? "unspecified");
-
-            return BaseResponse<AiVerificationResultDto>.Success(
-                ToDto(aiResult, caseId, factory.Id),
-                "Documents stored and verification recorded.", statusCode: 201);
-        }
-
+        // ── Admin: re-run AI over a factory's permanently stored documents ─────────────────────
         public async Task<BaseResponse<AiVerificationResultDto>> RunAiVerificationAsync(int factoryId)
         {
             var factory = await _uow.Repository<Factory>().GetByIdAsync(factoryId);
@@ -172,8 +111,13 @@ namespace BLL.Managers.Verification
                 .Select(d => (d.DocumentType, d.FileUrl))
                 .ToList();
 
+            var owner = await _uow.Repository<User>().GetByIdAsync(factory.UserId);
+            var declared = new DeclaredData(
+                factory.LegalName, factory.CommercialRegistryNo, factory.TaxCardNo,
+                factory.Address, factory.Sector, owner?.Name, owner?.NationalId);
+
             // 2. Ask the active AI provider to extract and cross-check the data.
-            var outcome = await AnalyzeAsync(factory, attachments, descriptors);
+            var outcome = await AnalyzeAsync(declared, attachments, descriptors);
             if (outcome.Error is not null)
                 return BaseResponse<AiVerificationResultDto>.Failure(outcome.Error, statusCode: 502);
 
@@ -200,6 +144,60 @@ namespace BLL.Managers.Verification
             return BaseResponse<AiVerificationResultDto>.Success(ToDto(result, verificationCaseId, factoryId));
         }
 
+        // ── Admin: review queue ────────────────────────────────────────────────────────────────
+        public async Task<IReadOnlyList<VerificationCaseDto>> ListCasesAsync(string? status = null)
+        {
+            var cases = string.IsNullOrWhiteSpace(status)
+                ? await _uow.Repository<VerificationCase>().GetAllAsync()
+                : Enum.TryParse<VerificationCaseStatus>(status, ignoreCase: true, out var parsed)
+                    ? await _uow.Repository<VerificationCase>().FindAsync(c => c.Status == parsed)
+                    : Array.Empty<VerificationCase>();
+
+            return cases
+                .OrderByDescending(c => c.CreatedAt)
+                .Select(c => ToCaseDto(c, factoryVerificationStatus: null))
+                .ToList();
+        }
+
+        public async Task<BaseResponse<IReadOnlyList<PendingDocumentDto>>> GetPendingDocumentsAsync(int verificationCaseId)
+        {
+            var verificationCase = await _uow.Repository<VerificationCase>().GetByIdAsync(verificationCaseId);
+            if (verificationCase is null)
+                return BaseResponse<IReadOnlyList<PendingDocumentDto>>.Failure(
+                    "Verification case not found.", statusCode: 404);
+
+            var docs = await _uow.Repository<PendingDocument>()
+                .FindAsync(p => p.FactoryId == verificationCase.FactoryId);
+
+            IReadOnlyList<PendingDocumentDto> dtos = docs.Select(p => new PendingDocumentDto
+            {
+                Id = p.Id,
+                FactoryId = p.FactoryId,
+                DocumentType = p.DocumentType,
+                FileName = p.FileName,
+                ContentType = p.ContentType,
+                SizeBytes = p.SizeBytes,
+                UploadedAt = p.UploadedAt
+            }).ToList();
+
+            return BaseResponse<IReadOnlyList<PendingDocumentDto>>.Success(dtos);
+        }
+
+        public async Task<BaseResponse<PendingDocumentFileDto>> GetPendingDocumentContentAsync(int pendingDocumentId)
+        {
+            var doc = await _uow.Repository<PendingDocument>().GetByIdAsync(pendingDocumentId);
+            if (doc is null)
+                return BaseResponse<PendingDocumentFileDto>.Failure("Pending document not found.", statusCode: 404);
+
+            return BaseResponse<PendingDocumentFileDto>.Success(new PendingDocumentFileDto
+            {
+                FileName = doc.FileName,
+                ContentType = doc.ContentType,
+                Data = doc.Data
+            });
+        }
+
+        // ── Admin: final decision — completes (or rejects) the registration ────────────────────
         public async Task<BaseResponse<VerificationCaseDto>> DecideCaseAsync(
             int verificationCaseId, int reviewerId, VerificationDecision decision, string? notes)
         {
@@ -215,6 +213,46 @@ namespace BLL.Managers.Verification
             var factory = await _uow.Repository<Factory>().GetByIdAsync(verificationCase.FactoryId);
             if (factory is null)
                 return BaseResponse<VerificationCaseDto>.Failure("Factory not found.", statusCode: 404);
+
+            var pendingRepo = _uow.Repository<PendingDocument>();
+            var pendingDocs = await pendingRepo.FindAsync(p => p.FactoryId == factory.Id);
+
+            if (decision == VerificationDecision.Approved)
+            {
+                // Approval completes the registration: move the held documents to permanent
+                // storage (Cloudinary) and record them as Document rows.
+                var documentRepo = _uow.Repository<Document>();
+                foreach (var pending in pendingDocs)
+                {
+                    string url;
+                    try
+                    {
+                        url = await _cloudinary.UploadBytesAsync(
+                            pending.Data, pending.FileName, $"factories/{factory.Id}/kyb");
+                    }
+                    catch (Exception ex)
+                    {
+                        return BaseResponse<VerificationCaseDto>.Failure(
+                            $"Storing document '{pending.FileName}' failed: {ex.Message}", statusCode: 502);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(url))
+                        return BaseResponse<VerificationCaseDto>.Failure(
+                            $"Storing document '{pending.FileName}' failed.", statusCode: 502);
+
+                    await documentRepo.AddAsync(new Document
+                    {
+                        FactoryId = factory.Id,
+                        DocumentType = pending.DocumentType,
+                        FileUrl = url,
+                        UploadedAt = DateTime.UtcNow
+                    });
+                }
+            }
+
+            // Approved or rejected, the held bytes are no longer needed.
+            if (pendingDocs.Count > 0)
+                pendingRepo.RemoveRange(pendingDocs);
 
             // Close the case with the human decision.
             verificationCase.Status = VerificationCaseStatus.Decided;
@@ -242,6 +280,7 @@ namespace BLL.Managers.Verification
                     verificationCaseId,
                     decision = decision.ToString(),
                     notes,
+                    movedDocuments = pendingDocs.Count,
                     factoryVerificationStatus = factory.VerificationStatus.ToString()
                 }),
                 CreatedAt = DateTime.UtcNow
@@ -257,23 +296,24 @@ namespace BLL.Managers.Verification
 
         // ── Shared helpers ─────────────────────────────────────────────────────────────────────
 
+        /// <summary>The applicant's self-declared data, used for mismatch detection (all optional).</summary>
+        private sealed record DeclaredData(
+            string? LegalName, string? CommercialRegistryNo, string? TaxCardNo,
+            string? Address, string? Sector, string? OwnerName, string? NationalId);
+
         /// <summary>Runs the active provider over the attachments and parses the structured result.</summary>
         private async Task<ModelOutcome> AnalyzeAsync(
-            Factory factory, IReadOnlyList<AiAttachment> attachments,
+            DeclaredData declared, IReadOnlyList<AiAttachment> attachments,
             IReadOnlyList<(string type, string label)> descriptors,
             CancellationToken cancellationToken = default)
         {
-            // The owner's declared name + national id live on the User, not the Factory — pull them
-            // so the model can cross-check the national ID document too.
-            var owner = await _uow.Repository<User>().GetByIdAsync(factory.UserId);
-
             var provider = _providerResolver.GetActiveProvider();
             try
             {
                 var raw = await provider.CompleteAsync(new AiCompletionRequest
                 {
                     SystemPrompt = BuildSystemPrompt(),
-                    UserPrompt = BuildUserPrompt(factory, owner?.Name, owner?.NationalId, descriptors),
+                    UserPrompt = BuildUserPrompt(declared, descriptors),
                     Attachments = attachments,
                     ExpectJson = true,
                     MaxOutputTokens = 1500
@@ -346,11 +386,6 @@ namespace BLL.Managers.Verification
             };
         }
 
-        private static string DocumentTypeFor(List<string>? types, int index) =>
-            types is not null && index < types.Count && !string.IsNullOrWhiteSpace(types[index])
-                ? types[index]
-                : "kyb";
-
         private static string BuildSystemPrompt() =>
 @"You are a KYB (Know-Your-Business) verification officer for an Egyptian industrial marketplace.
 You are given a company's self-declared data and images/PDFs of its official documents. The
@@ -389,22 +424,23 @@ Rules:
 - Extract each value in its original language exactly as printed (Arabic or English). Do not translate.
 - governorate is the Egyptian governorate implied by the address (e.g. ""Cairo"" / ""القاهرة"").
 - If a field cannot be read in any document, set it to null.
-- Add one mismatch entry for every declared value that conflicts with what you found (compare legalName, commercialRegistryNo, taxCardNo, address, sector, ownerName, nationalId). Return an empty array when everything matches.
+- Add one mismatch entry for every declared value that conflicts with what you found (compare legalName, commercialRegistryNo, taxCardNo, address, sector, ownerName, nationalId). Declared values marked (not provided) are not mismatches. Return an empty array when everything matches.
 - Recommend 'reject' for clear conflicts (different registry/tax number, different name or national id), 'review' for low confidence or missing/unreadable documents, 'approve' otherwise.";
 
         private static string BuildUserPrompt(
-            Factory factory, string? ownerName, string? ownerNationalId,
-            IReadOnlyList<(string type, string label)> descriptors)
+            DeclaredData declared, IReadOnlyList<(string type, string label)> descriptors)
         {
+            static string V(string? value) => string.IsNullOrWhiteSpace(value) ? "(not provided)" : value;
+
             var sb = new StringBuilder();
             sb.AppendLine("Company self-declared data:");
-            sb.AppendLine($"- LegalName: {factory.LegalName}");
-            sb.AppendLine($"- CommercialRegistryNo: {factory.CommercialRegistryNo}");
-            sb.AppendLine($"- TaxCardNo: {factory.TaxCardNo}");
-            sb.AppendLine($"- Sector: {factory.Sector}");
-            sb.AppendLine($"- Address: {factory.Address}");
-            sb.AppendLine($"- OwnerName: {ownerName ?? "(not provided)"}");
-            sb.AppendLine($"- NationalId: {ownerNationalId ?? "(not provided)"}");
+            sb.AppendLine($"- LegalName: {V(declared.LegalName)}");
+            sb.AppendLine($"- CommercialRegistryNo: {V(declared.CommercialRegistryNo)}");
+            sb.AppendLine($"- TaxCardNo: {V(declared.TaxCardNo)}");
+            sb.AppendLine($"- Sector: {V(declared.Sector)}");
+            sb.AppendLine($"- Address: {V(declared.Address)}");
+            sb.AppendLine($"- OwnerName: {V(declared.OwnerName)}");
+            sb.AppendLine($"- NationalId: {V(declared.NationalId)}");
             sb.AppendLine();
             sb.AppendLine($"Attached documents ({descriptors.Count} total, up to {MaxDocumentsAnalyzed} analyzed):");
             foreach (var (type, label) in descriptors)
@@ -467,7 +503,7 @@ Rules:
             CreatedAt = e.CreatedAt
         };
 
-        private static VerificationCaseDto ToCaseDto(VerificationCase c, string factoryVerificationStatus) => new()
+        private static VerificationCaseDto ToCaseDto(VerificationCase c, string? factoryVerificationStatus) => new()
         {
             Id = c.Id,
             FactoryId = c.FactoryId,
@@ -477,7 +513,7 @@ Rules:
             Notes = c.Notes,
             CreatedAt = c.CreatedAt,
             DecidedAt = c.DecidedAt,
-            FactoryVerificationStatus = factoryVerificationStatus
+            FactoryVerificationStatus = factoryVerificationStatus ?? string.Empty
         };
 
         private sealed class ModelOutcome
@@ -493,22 +529,6 @@ Rules:
             public decimal ConfidenceScore { get; set; }
             public string? Mismatches { get; set; }
             public AIRecommendation Recommendation { get; set; }
-
-            /// <summary>Builds an analysis from a client-approved confirm payload (no AI call).</summary>
-            public static AnalysisResult FromConfirmRequest(KybConfirmRequest request)
-            {
-                var recommendation = AIRecommendation.Review;
-                if (!string.IsNullOrWhiteSpace(request.Recommendation))
-                    Enum.TryParse(request.Recommendation, ignoreCase: true, out recommendation);
-
-                return new AnalysisResult
-                {
-                    ExtractedFields = string.IsNullOrWhiteSpace(request.ExtractedFields) ? "{}" : request.ExtractedFields,
-                    ConfidenceScore = Math.Clamp(request.ConfidenceScore, 0m, 1m),
-                    Mismatches = string.IsNullOrWhiteSpace(request.Mismatches) ? null : request.Mismatches,
-                    Recommendation = recommendation
-                };
-            }
         }
     }
 }

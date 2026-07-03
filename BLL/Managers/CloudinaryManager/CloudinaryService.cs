@@ -1,10 +1,13 @@
-﻿using CloudinaryDotNet;
+using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 
 namespace BLL.Managers.CloudinaryManager
 {
     public class CloudinaryService : ICloudinaryService
     {
+        private static readonly string[] ImageExtensions =
+            { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".jfif", ".webp" };
+
         private readonly Cloudinary _cloudinary;
 
         public CloudinaryService(IConfiguration configuration)
@@ -18,60 +21,56 @@ namespace BLL.Managers.CloudinaryManager
             _cloudinary = new Cloudinary(account);
         }
 
-        public async Task<string> UploadFileAsync(IFormFile file, string folderName )
+        public async Task<string> UploadFileAsync(IFormFile file, string folderName)
         {
             if (file == null || file.Length == 0)
                 return string.Empty;
 
             using var stream = file.OpenReadStream();
+            return await UploadStreamAsync(stream, file.FileName, folderName);
+        }
 
-            var extension = Path.GetExtension(file.FileName).ToLower();
+        public async Task<string> UploadBytesAsync(byte[] data, string fileName, string folderName)
+        {
+            if (data == null || data.Length == 0)
+                return string.Empty;
 
-            var imageExtensions = new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".jfif", ".webp" };
+            using var stream = new MemoryStream(data);
+            return await UploadStreamAsync(stream, fileName, folderName);
+        }
 
-            if (imageExtensions.Contains(extension))
+        private async Task<string> UploadStreamAsync(Stream stream, string fileName, string folderName)
+        {
+            var extension = Path.GetExtension(fileName).ToLower();
+
+            if (ImageExtensions.Contains(extension))
             {
-                var uploadParams = new ImageUploadParams()
+                var uploadParams = new ImageUploadParams
                 {
-                    File = new FileDescription(file.FileName, file.OpenReadStream()),
-                    Folder = folderName,
-
+                    File = new FileDescription(fileName, stream),
+                    Folder = folderName
                 };
                 var uploadResult = await _cloudinary.UploadAsync(uploadParams);
 
                 if (uploadResult.Error != null)
-                {
-                    throw new Exception($"خطأ أثناء رفع الملف ");
-                }
+                    throw new Exception("خطأ أثناء رفع الملف ");
 
                 return uploadResult.SecureUrl.ToString();
             }
             else
             {
-                 var uploadParams = new RawUploadParams()
+                var uploadParams = new RawUploadParams
                 {
-                    File = new FileDescription(file.FileName, file.OpenReadStream()),
+                    File = new FileDescription(fileName, stream),
                     Folder = folderName
                 };
-
                 var uploadResult = await _cloudinary.UploadAsync(uploadParams);
 
                 if (uploadResult.Error != null)
-                {
-                    throw new Exception($"خطأ أثناء رفع الملف ");
-                }
+                    throw new Exception("خطأ أثناء رفع الملف ");
 
                 return uploadResult.SecureUrl.ToString();
             }
-
-
-
-
-
-
-
-
-            
         }
     }
 }

@@ -10,9 +10,11 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 using Serilog;
 using System.Text;
+using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 
 namespace Fayed_API
@@ -25,8 +27,11 @@ namespace Fayed_API
         {
             var builder = WebApplication.CreateBuilder(args);
 
-            // Presentation services.
-            builder.Services.AddControllers();
+            // Presentation services. Enums bind from/serialize to their names ("Approved"), not numbers.
+            builder.Services.AddControllers()
+                .AddJsonOptions(options =>
+                    options.JsonSerializerOptions.Converters.Add(
+                        new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
             // Swagger + a JWT "Authorize" button so protected endpoints can be tested from the UI.
             builder.Services.AddEndpointsApiExplorer();
@@ -99,6 +104,22 @@ namespace Fayed_API
                 };
             });
 
+            // Rate limit the anonymous AI extraction endpoint: it spends real AI-gateway budget,
+            // so cap it per client IP (fixed window) instead of leaving it open to abuse.
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.AddPolicy("ai-extract", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 5,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        }));
+            });
+
             // CORS so the front end can call the API from the browser.
             var frontendUrl = builder.Configuration["FrontendUrl"] ?? "https://fayedplatform.com";
             builder.Services.AddCors(options =>
@@ -146,6 +167,8 @@ namespace Fayed_API
             app.UseHttpsRedirection();
 
             app.UseCors(FrontendCorsPolicy);
+
+            app.UseRateLimiter();
 
             // Order matters: authentication must run before authorization.
             app.UseAuthentication();

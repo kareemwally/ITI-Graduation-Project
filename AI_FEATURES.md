@@ -62,21 +62,30 @@ version) for analytics.
 > Fixes the previous bug where the Gemini request URL was a malformed markdown link, which made
 > every smart search silently return empty results.
 
-## 2. AI factory verification (KYB) — end to end
+## 2. AI factory verification (KYB) — wired into registration, end to end
 
-Flow (store-first, then verify — documents are kept regardless of the AI outcome so a human
-officer can review them):
+Flow (verify-first: the applicant sees what the AI read before registering; documents reach
+permanent storage only after the admin approves):
 
 ```
-1. Upload    POST /api/documents/factories/{factoryId}      (multipart: file + documentType)
-             → Cloudinary → Document row saved
-2. Verify    POST /api/verification/factories/{factoryId}/ai-run
-             → downloads the docs → base64 → AI gateway (vision model) → extract + cross-check
-             → AIVerificationResult saved on a VerificationCase (Status = UnderReview)
-3. Read      GET  /api/verification/cases/{caseId}/ai-result
-   List docs GET  /api/documents/factories/{factoryId}
-4. Decide    POST /api/verification/cases/{caseId}/decision   (officer: Approved/Rejected + notes)
-             → closes the case, sets Factory.VerificationStatus, writes an AuditLog
+1. Extract   POST /api/verification/extract                 (anonymous, rate-limited; multipart:
+             Files[] + optional declared fields)            <=5MB each, .PNG/.JPG/.PDF
+             → bytes → AI gateway (vision model) → extracted fields + mismatches JSON
+             → returned to the frontend for the applicant to review. Nothing stored.
+2. Register  POST /api/auth/register-factory                (multipart: account + factory data +
+             the 4 KYB files + the extraction JSON from step 1)
+             → User + Factory (Pending) created, documents held as PendingDocuments (DB bytes),
+             → VerificationCase (UnderReview) opened with the AIVerificationResult attached
+3. Review    GET  /api/verification/cases?status=UnderReview          (admin queue)
+             GET  /api/verification/cases/{caseId}/ai-result          (what the AI found)
+             GET  /api/verification/cases/{caseId}/documents          (held docs metadata)
+             GET  /api/verification/documents/{documentId}/content    (view a held doc)
+4. Decide    POST /api/verification/cases/{caseId}/decision  (admin: Approved/Rejected + notes)
+             Approved → held docs uploaded to Cloudinary as permanent Document rows, factory
+                        becomes Verified (registration complete)
+             Rejected → held docs discarded, factory becomes Rejected
+             Either way: case closes, AuditLog written. Held bytes never outlive the decision.
+5. Re-run    POST /api/verification/factories/{factoryId}/ai-run   (admin; over stored documents)
 ```
 
 - `AIVerificationResult` holds extracted fields, confidence score, mismatches, and an

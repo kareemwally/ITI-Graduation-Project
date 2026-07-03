@@ -38,14 +38,19 @@ namespace BLL.AI
         /// <summary>Reads an already-validated upload into an <see cref="AiAttachment"/> for the model.</summary>
         public static async Task<AiAttachment> ToAttachmentAsync(IFormFile file, CancellationToken cancellationToken = default)
         {
-            using var memory = new MemoryStream();
-            await file.CopyToAsync(memory, cancellationToken);
-
             return new AiAttachment
             {
                 MimeType = MimeFor(file.FileName),
-                Base64Data = Convert.ToBase64String(memory.ToArray())
+                Base64Data = Convert.ToBase64String(await ToBytesAsync(file, cancellationToken))
             };
+        }
+
+        /// <summary>Reads an upload's raw bytes (e.g. to hold a pending KYB document in the database).</summary>
+        public static async Task<byte[]> ToBytesAsync(IFormFile file, CancellationToken cancellationToken = default)
+        {
+            using var memory = new MemoryStream();
+            await file.CopyToAsync(memory, cancellationToken);
+            return memory.ToArray();
         }
 
         private static string MimeFor(string fileName) =>
