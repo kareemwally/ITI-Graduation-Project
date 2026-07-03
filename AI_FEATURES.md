@@ -96,6 +96,16 @@ Single-responsibility split: **verification endpoints only verify** (steps 1–6
 ── Enforcement ─────────────────────────────────────────────────────────────────────────────
 Creating a listing (sell) or placing an order (buy) throws 403 FactoryNotVerified unless the
 factory's VerificationStatus is Verified.
+
+── Document-history (renewal) gate ─────────────────────────────────────────────────────────
+The model extracts registryRenewalDate / registryExpiryDate / taxCardExpiryDate (ISO,
+Arabic-Indic digits converted); whether that history is acceptable is decided in code
+(KybValidity), never by the LLM:
+  - an expiry date before the verification date            → not acceptable (outdated history)
+  - no printed expiry and the last renewal > 5 years old   → not acceptable (renewal cycle)
+When triggered: recommendation is forced to reject, the response carries validityIssues with
+human-readable reasons, and matching entries are merged into mismatches (so they persist on
+the stored AIVerificationResult too).
 ```
 
 - `AIVerificationResult` holds extracted fields, confidence score, mismatches, and an

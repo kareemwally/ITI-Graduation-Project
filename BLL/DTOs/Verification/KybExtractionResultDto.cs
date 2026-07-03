@@ -18,6 +18,13 @@ namespace BLL.DTOs.Verification
         /// <summary>approve / review / reject (advisory only).</summary>
         public string Recommendation { get; set; } = null!;
 
+        /// <summary>
+        /// Deterministic document-history failures (e.g. an expired commercial registry whose
+        /// renewal predates the verification date). Empty when the history is acceptable; when
+        /// present the recommendation is forced to reject.
+        /// </summary>
+        public IReadOnlyList<string> ValidityIssues { get; set; } = Array.Empty<string>();
+
         public string ModelVersion { get; set; } = null!;
 
         /// <summary>Echo of the files analyzed, so the frontend can re-send the same set on confirm.</summary>

@@ -71,6 +71,7 @@ namespace BLL.Managers.Verification
                 ConfidenceScore = analysis.ConfidenceScore,
                 Mismatches = analysis.Mismatches,
                 Recommendation = analysis.Recommendation.ToString().ToLowerInvariant(),
+                ValidityIssues = analysis.ValidityIssues,
                 ModelVersion = outcome.ModelVersion,
                 Files = files.Select(f => new AnalyzedFileDto
                 {
@@ -80,7 +81,11 @@ namespace BLL.Managers.Verification
                 }).ToList()
             };
 
-            return BaseResponse<KybExtractionResultDto>.Success(dto, "KYB documents analyzed.");
+            var message = analysis.ValidityIssues.Count > 0
+                ? "KYB documents are not acceptable: the document history is outdated."
+                : "KYB documents analyzed.";
+
+            return BaseResponse<KybExtractionResultDto>.Success(dto, message);
         }
 
         // ── Admin: re-run AI over a factory's permanently stored documents ─────────────────────
@@ -237,7 +242,20 @@ namespace BLL.Managers.Verification
                     MaxOutputTokens = 1500
                 }, cancellationToken);
 
-                return new ModelOutcome { Analysis = ParseAnalysis(raw), ModelVersion = provider.ModelVersion };
+                var analysis = ParseAnalysis(raw);
+
+                // Deterministic document-history gate: the model only extracted the dates; whether
+                // the renewal history predates the verification date is decided here, in code.
+                var today = DateTime.UtcNow.Date;
+                var validityIssues = KybValidity.Evaluate(analysis.ExtractedFields, today);
+                if (validityIssues.Count > 0)
+                {
+                    analysis.Recommendation = AIRecommendation.Reject;
+                    analysis.Mismatches = KybValidity.MergeIntoMismatches(analysis.Mismatches, validityIssues, today);
+                    analysis.ValidityIssues = validityIssues.Select(i => i.Reason).ToList();
+                }
+
+                return new ModelOutcome { Analysis = analysis, ModelVersion = provider.ModelVersion };
             }
             catch (Exception ex)
             {
@@ -323,7 +341,10 @@ Return EXCLUSIVELY a single raw JSON object (no markdown, no prose) with this ex
     ""ownerName"": null,
     ""nationalId"": null,
     ""establishmentDate"": null,
-    ""capital"": null
+    ""capital"": null,
+    ""registryRenewalDate"": null,
+    ""registryExpiryDate"": null,
+    ""taxCardExpiryDate"": null
   },
   ""confidenceScore"": 0.0,
   ""mismatches"": [ { ""field"": "".."", ""declared"": "".."", ""found"": "".."" } ],
@@ -332,7 +353,8 @@ Return EXCLUSIVELY a single raw JSON object (no markdown, no prose) with this ex
 
 Where each field typically appears:
 - legalName, commercialRegistryNo, address, governorate, sector, establishmentDate, capital -> commercial registry.
-- taxCardNo (and a second copy of legalName / address / sector) -> tax card.
+- registryRenewalDate is the commercial registry's most recent renewal date (تاريخ التجديد); registryExpiryDate is its validity end (ساري حتى) -> commercial registry.
+- taxCardNo (and a second copy of legalName / address / sector) -> tax card. taxCardExpiryDate is the tax card's validity end date.
 - ownerName, nationalId -> national ID document.
 - the owner selfie carries no text; use it only to judge authenticity, not field extraction.
 
@@ -340,6 +362,7 @@ Rules:
 - confidenceScore is a number between 0 and 1: your overall confidence that the documents are authentic and consistent with the declared data.
 - recommendation must be one of: approve, review, reject.
 - Extract each value in its original language exactly as printed (Arabic or English). Do not translate.
+- EXCEPTION — dates: registryRenewalDate, registryExpiryDate, taxCardExpiryDate and establishmentDate must be ISO format yyyy-MM-dd, converting Arabic-Indic digits (e.g. ٢٠٢٧/٠٨/٢٧ -> 2027-08-27). Set them to null when not printed. Do NOT judge whether a date is expired — extraction only.
 - governorate is the Egyptian governorate implied by the address (e.g. ""Cairo"" / ""القاهرة"").
 - If a field cannot be read in any document, set it to null.
 - Add one mismatch entry for every declared value that conflicts with what you found (compare legalName, commercialRegistryNo, taxCardNo, address, sector, ownerName, nationalId). NEVER report a field whose declared value is (not provided) — omit it entirely. Return an empty array when everything matches.
@@ -454,6 +477,9 @@ Rules:
             public decimal ConfidenceScore { get; set; }
             public string? Mismatches { get; set; }
             public AIRecommendation Recommendation { get; set; }
+
+            /// <summary>Human-readable reasons the document history was rejected (empty when fine).</summary>
+            public List<string> ValidityIssues { get; set; } = new();
         }
     }
 }
