@@ -20,17 +20,20 @@ namespace BLL.Managers.AuthenticationManager
     {
         private readonly UserManager<User> _userManager;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICloudinaryService _cloudinaryService;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
 
         public AuthService(
             UserManager<User> userManager,
             IUnitOfWork unitOfWork,
+            ICloudinaryService cloudinaryService,
             IEmailService emailService,
             IConfiguration configuration)
         {
             _userManager = userManager;
             _unitOfWork = unitOfWork;
+            _cloudinaryService = cloudinaryService;
             _emailService = emailService;
             _configuration = configuration;
         }
@@ -98,23 +101,24 @@ namespace BLL.Managers.AuthenticationManager
                 await _unitOfWork.Repository<Factory>().AddAsync(factory);
                 await _unitOfWork.SaveChangesAsync();
 
-                // Hold the KYB documents in the database until the admin decides. On approval they
-                // are moved to permanent storage (Cloudinary); on rejection they are discarded.
-                var pendingDocuments = new List<PendingDocument>();
+                // Step 7: registration completes by storing the KYB documents in Cloudinary and
+                // recording them in the database. The factory stays Pending until admin approval.
+                var documents = new List<Document>();
                 foreach (var (file, type) in kybFiles)
                 {
-                    pendingDocuments.Add(new PendingDocument
+                    var url = await _cloudinaryService.UploadFileAsync(file, $"factories/{factory.Id}/kyb");
+                    if (string.IsNullOrWhiteSpace(url))
+                        throw new Exception("فشل رفع المستندات، يرجى المحاولة مرة أخرى.");
+
+                    documents.Add(new Document
                     {
                         FactoryId = factory.Id,
                         DocumentType = type,
-                        FileName = file.FileName,
-                        ContentType = file.ContentType,
-                        SizeBytes = file.Length,
-                        Data = await KybUpload.ToBytesAsync(file),
+                        FileUrl = url,
                         UploadedAt = DateTime.UtcNow
                     });
                 }
-                await _unitOfWork.Repository<PendingDocument>().AddRangeAsync(pendingDocuments);
+                await _unitOfWork.Repository<Document>().AddRangeAsync(documents);
 
                 // Open the verification case for the admin, attaching the AI extraction the
                 // applicant reviewed during the extract step (when the frontend passed it back).

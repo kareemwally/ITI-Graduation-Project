@@ -3,6 +3,7 @@ using BLL.DTOs.Orders;
 using BLL.Mapping;
 using DAL.Models;
 using DAL.Models.Enums;
+using DAL.Models.ExceptionModels;
 using DAL.UnitOfWork;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -22,6 +23,12 @@ namespace BLL.Managers
 
         public async Task<OrderDetailsDto> CreateAsync(CreateOrderDto dto)
         {
+            // Only admin-approved factories may trade — the buyer must be Verified to place an
+            // order (the seller was already gated when the listing was created).
+            var buyer = await _uow.Repository<Factory>().GetByIdAsync(dto.BuyerFactoryId);
+            if (buyer is null || buyer.VerificationStatus != VerificationStatus.Verified)
+                throw new FactoryNotVerifiedException();
+
             var entity = dto.ToEntity();
 
             // بنحط القيم المبدئية لأي طلب جديد

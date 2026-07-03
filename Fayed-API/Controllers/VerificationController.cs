@@ -54,28 +54,8 @@ namespace Fayed_API.Controllers
             return StatusCode(response.StatusCode, response);
         }
 
-        // List the held (pending) KYB documents of the case's factory, so the admin can review them.
-        [HttpGet("cases/{caseId:int}/documents")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetPendingDocuments(int caseId)
-        {
-            var response = await _verificationManager.GetPendingDocumentsAsync(caseId);
-            return StatusCode(response.StatusCode, response);
-        }
-
-        // Stream a held document's bytes (image/PDF) for viewing in the admin UI.
-        [HttpGet("documents/{documentId:int}/content")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> GetPendingDocumentContent(int documentId)
-        {
-            var response = await _verificationManager.GetPendingDocumentContentAsync(documentId);
-            if (!response.IsSuccess || response.Data is null)
-                return StatusCode(response.StatusCode, response);
-
-            return File(response.Data.Data, response.Data.ContentType, response.Data.FileName);
-        }
-
-        // Re-run an AI KYB analysis over a factory's permanently stored documents.
+        // Re-run an AI KYB analysis over a factory's stored documents.
+        // (The documents themselves are listed via GET /api/documents/factories/{factoryId}.)
         [HttpPost("factories/{factoryId:int}/ai-run")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> RunAiVerification(int factoryId)

@@ -62,30 +62,40 @@ version) for analytics.
 > Fixes the previous bug where the Gemini request URL was a malformed markdown link, which made
 > every smart search silently return empty results.
 
-## 2. AI factory verification (KYB) — wired into registration, end to end
+## 2. AI factory verification (KYB)
 
-Flow (verify-first: the applicant sees what the AI read before registering; documents reach
-permanent storage only after the admin approves):
+Single-responsibility split: **verification endpoints only verify** (steps 1–6 of the journey);
+**registration stores** (Cloudinary + DB); **admin approval unlocks trading**.
 
 ```
+── AI verification (VerificationController) ────────────────────────────────────────────────
 1. Extract   POST /api/verification/extract                 (anonymous, rate-limited; multipart:
              Files[] + optional declared fields)            <=5MB each, .PNG/.JPG/.PDF
-             → bytes → AI gateway (vision model) → extracted fields + mismatches JSON
-             → returned to the frontend for the applicant to review. Nothing stored.
+             → bytes → AI gateway (vision model; PDFs rasterized to PNG pages)
+             → extracted fields + mismatches JSON back to the frontend to display.
+             Nothing is stored. Invalid size/extension → 400 JSON immediately.
+
+── Registration (AuthController — owns all saving) ─────────────────────────────────────────
 2. Register  POST /api/auth/register-factory                (multipart: account + factory data +
              the 4 KYB files + the extraction JSON from step 1)
-             → User + Factory (Pending) created, documents held as PendingDocuments (DB bytes),
+             → KYB files uploaded to Cloudinary + Document rows saved
+             → User + Factory saved with VerificationStatus = Pending
              → VerificationCase (UnderReview) opened with the AIVerificationResult attached
-3. Review    GET  /api/verification/cases?status=UnderReview          (admin queue)
-             GET  /api/verification/cases/{caseId}/ai-result          (what the AI found)
-             GET  /api/verification/cases/{caseId}/documents          (held docs metadata)
-             GET  /api/verification/documents/{documentId}/content    (view a held doc)
-4. Decide    POST /api/verification/cases/{caseId}/decision  (admin: Approved/Rejected + notes)
-             Approved → held docs uploaded to Cloudinary as permanent Document rows, factory
-                        becomes Verified (registration complete)
-             Rejected → held docs discarded, factory becomes Rejected
-             Either way: case closes, AuditLog written. Held bytes never outlive the decision.
-5. Re-run    POST /api/verification/factories/{factoryId}/ai-run   (admin; over stored documents)
+             Pending users can confirm email and log in — they just can't trade yet.
+
+── Admin approval (VerificationController back-office) ─────────────────────────────────────
+3. Review    GET  /api/verification/cases?status=UnderReview   (admin queue)
+             GET  /api/verification/cases/{caseId}/ai-result   (what the AI found)
+             GET  /api/documents/factories/{factoryId}          (the stored KYB documents)
+4. Decide    POST /api/verification/cases/{caseId}/decision    (admin: Approved/Rejected + notes)
+             Approved → factory becomes Verified and may sell/buy
+             Rejected → factory stays locked out of trading
+             Either way: case closes, AuditLog written.
+5. Re-run    POST /api/verification/factories/{factoryId}/ai-run  (admin; over stored documents)
+
+── Enforcement ─────────────────────────────────────────────────────────────────────────────
+Creating a listing (sell) or placing an order (buy) throws 403 FactoryNotVerified unless the
+factory's VerificationStatus is Verified.
 ```
 
 - `AIVerificationResult` holds extracted fields, confidence score, mismatches, and an

@@ -60,28 +60,6 @@ namespace DAL.Data.Configurations
         }
     }
 
-    public class PendingDocumentConfiguration : IEntityTypeConfiguration<PendingDocument>
-    {
-        public void Configure(EntityTypeBuilder<PendingDocument> builder)
-        {
-            builder.ToTable("PendingDocuments");
-            builder.HasKey(p => p.Id);
-
-            builder.Property(p => p.DocumentType).IsRequired().HasMaxLength(50);
-            builder.Property(p => p.FileName).IsRequired().HasMaxLength(255);
-            builder.Property(p => p.ContentType).IsRequired().HasMaxLength(100);
-            builder.Property(p => p.Data).IsRequired();
-            builder.Property(p => p.UploadedAt).IsRequired();
-
-            builder.HasIndex(p => p.FactoryId);
-
-            builder.HasOne(p => p.Factory)
-                   .WithMany()
-                   .HasForeignKey(p => p.FactoryId)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
     public class VerificationCaseConfiguration : IEntityTypeConfiguration<VerificationCase>
     {
         public void Configure(EntityTypeBuilder<VerificationCase> builder)

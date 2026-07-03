@@ -30,17 +30,10 @@ namespace BLL.Managers.Verification
         /// <summary>Admin: lists verification cases, optionally filtered by status (e.g. UnderReview).</summary>
         Task<IReadOnlyList<VerificationCaseDto>> ListCasesAsync(string? status = null);
 
-        /// <summary>Admin: lists the pending (held) documents attached to a case's factory.</summary>
-        Task<BaseResponse<IReadOnlyList<PendingDocumentDto>>> GetPendingDocumentsAsync(int verificationCaseId);
-
-        /// <summary>Admin: returns a pending document's bytes so it can be viewed in the review UI.</summary>
-        Task<BaseResponse<PendingDocumentFileDto>> GetPendingDocumentContentAsync(int pendingDocumentId);
-
         /// <summary>
-        /// Records a human officer's final decision. Approval completes the registration: the held
-        /// documents are moved to permanent storage (Cloudinary) and recorded as Document rows;
-        /// rejection discards them. Either way the case closes, the factory's verification status
-        /// is set, and an audit log entry is written.
+        /// Records a human officer's final decision: closes the case, sets the factory's
+        /// verification status (Verified factories may trade), and writes an audit log entry.
+        /// The documents themselves were already stored by the registration flow.
         /// </summary>
         Task<BaseResponse<VerificationCaseDto>> DecideCaseAsync(
             int verificationCaseId, int reviewerId, VerificationDecision decision, string? notes);

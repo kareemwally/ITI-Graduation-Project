@@ -4,7 +4,6 @@ using BLL.AI;
 using BLL.AI.Abstractions;
 using BLL.DTOs.Common;
 using BLL.DTOs.Verification;
-using BLL.Managers.CloudinaryManager;
 using DAL.Models;
 using DAL.Models.Enums;
 using DAL.UnitOfWork;
@@ -19,18 +18,15 @@ namespace BLL.Managers.Verification
         private readonly IUnitOfWork _uow;
         private readonly IAiProviderResolver _providerResolver;
         private readonly IDocumentContentFetcher _documentFetcher;
-        private readonly ICloudinaryService _cloudinary;
 
         public VerificationManager(
             IUnitOfWork uow,
             IAiProviderResolver providerResolver,
-            IDocumentContentFetcher documentFetcher,
-            ICloudinaryService cloudinary)
+            IDocumentContentFetcher documentFetcher)
         {
             _uow = uow;
             _providerResolver = providerResolver;
             _documentFetcher = documentFetcher;
-            _cloudinary = cloudinary;
         }
 
         // ── Pre-registration: extract straight from the upload, store nothing ──────────────────
@@ -160,45 +156,7 @@ namespace BLL.Managers.Verification
                 .ToList();
         }
 
-        public async Task<BaseResponse<IReadOnlyList<PendingDocumentDto>>> GetPendingDocumentsAsync(int verificationCaseId)
-        {
-            var verificationCase = await _uow.Repository<VerificationCase>().GetByIdAsync(verificationCaseId);
-            if (verificationCase is null)
-                return BaseResponse<IReadOnlyList<PendingDocumentDto>>.Failure(
-                    "Verification case not found.", statusCode: 404);
-
-            var docs = await _uow.Repository<PendingDocument>()
-                .FindAsync(p => p.FactoryId == verificationCase.FactoryId);
-
-            IReadOnlyList<PendingDocumentDto> dtos = docs.Select(p => new PendingDocumentDto
-            {
-                Id = p.Id,
-                FactoryId = p.FactoryId,
-                DocumentType = p.DocumentType,
-                FileName = p.FileName,
-                ContentType = p.ContentType,
-                SizeBytes = p.SizeBytes,
-                UploadedAt = p.UploadedAt
-            }).ToList();
-
-            return BaseResponse<IReadOnlyList<PendingDocumentDto>>.Success(dtos);
-        }
-
-        public async Task<BaseResponse<PendingDocumentFileDto>> GetPendingDocumentContentAsync(int pendingDocumentId)
-        {
-            var doc = await _uow.Repository<PendingDocument>().GetByIdAsync(pendingDocumentId);
-            if (doc is null)
-                return BaseResponse<PendingDocumentFileDto>.Failure("Pending document not found.", statusCode: 404);
-
-            return BaseResponse<PendingDocumentFileDto>.Success(new PendingDocumentFileDto
-            {
-                FileName = doc.FileName,
-                ContentType = doc.ContentType,
-                Data = doc.Data
-            });
-        }
-
-        // ── Admin: final decision — completes (or rejects) the registration ────────────────────
+        // ── Admin: final decision — approves (or rejects) the factory ──────────────────────────
         public async Task<BaseResponse<VerificationCaseDto>> DecideCaseAsync(
             int verificationCaseId, int reviewerId, VerificationDecision decision, string? notes)
         {
@@ -214,46 +172,6 @@ namespace BLL.Managers.Verification
             var factory = await _uow.Repository<Factory>().GetByIdAsync(verificationCase.FactoryId);
             if (factory is null)
                 return BaseResponse<VerificationCaseDto>.Failure("Factory not found.", statusCode: 404);
-
-            var pendingRepo = _uow.Repository<PendingDocument>();
-            var pendingDocs = await pendingRepo.FindAsync(p => p.FactoryId == factory.Id);
-
-            if (decision == VerificationDecision.Approved)
-            {
-                // Approval completes the registration: move the held documents to permanent
-                // storage (Cloudinary) and record them as Document rows.
-                var documentRepo = _uow.Repository<Document>();
-                foreach (var pending in pendingDocs)
-                {
-                    string url;
-                    try
-                    {
-                        url = await _cloudinary.UploadBytesAsync(
-                            pending.Data, pending.FileName, $"factories/{factory.Id}/kyb");
-                    }
-                    catch (Exception ex)
-                    {
-                        return BaseResponse<VerificationCaseDto>.Failure(
-                            $"Storing document '{pending.FileName}' failed: {ex.Message}", statusCode: 502);
-                    }
-
-                    if (string.IsNullOrWhiteSpace(url))
-                        return BaseResponse<VerificationCaseDto>.Failure(
-                            $"Storing document '{pending.FileName}' failed.", statusCode: 502);
-
-                    await documentRepo.AddAsync(new Document
-                    {
-                        FactoryId = factory.Id,
-                        DocumentType = pending.DocumentType,
-                        FileUrl = url,
-                        UploadedAt = DateTime.UtcNow
-                    });
-                }
-            }
-
-            // Approved or rejected, the held bytes are no longer needed.
-            if (pendingDocs.Count > 0)
-                pendingRepo.RemoveRange(pendingDocs);
 
             // Close the case with the human decision.
             verificationCase.Status = VerificationCaseStatus.Decided;
@@ -281,7 +199,6 @@ namespace BLL.Managers.Verification
                     verificationCaseId,
                     decision = decision.ToString(),
                     notes,
-                    movedDocuments = pendingDocs.Count,
                     factoryVerificationStatus = factory.VerificationStatus.ToString()
                 }),
                 CreatedAt = DateTime.UtcNow

@@ -24,7 +24,6 @@ namespace DAL.Data
         // Factory & Verification
         public DbSet<Factory> Factories => Set<Factory>();
         public DbSet<Document> Documents => Set<Document>();
-        public DbSet<PendingDocument> PendingDocuments => Set<PendingDocument>();
         public DbSet<VerificationCase> VerificationCases => Set<VerificationCase>();
 
         // AI Layer
