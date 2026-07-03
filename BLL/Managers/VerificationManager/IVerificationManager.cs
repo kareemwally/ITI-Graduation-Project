@@ -17,7 +17,7 @@ namespace BLL.Managers.Verification
         /// Nothing is stored — neither the files nor the result.
         /// </summary>
         Task<BaseResponse<KybExtractionResultDto>> ExtractFromUploadAsync(
-            int factoryId, int requestingUserId, IReadOnlyList<IFormFile> files,
+            int requestingUserId, IReadOnlyList<IFormFile> files,
             CancellationToken cancellationToken = default);
 
         /// <summary>
@@ -25,7 +25,7 @@ namespace BLL.Managers.Verification
         /// AI extraction result on a verification case, ready for an officer's decision.
         /// </summary>
         Task<BaseResponse<AiVerificationResultDto>> ConfirmAndStoreAsync(
-            int factoryId, int requestingUserId, IReadOnlyList<IFormFile> files, KybConfirmRequest request,
+            int requestingUserId, IReadOnlyList<IFormFile> files, KybConfirmRequest request,
             CancellationToken cancellationToken = default);
 
         /// <summary>Runs an AI analysis over a factory's already-stored KYB documents and stores the result.</summary>

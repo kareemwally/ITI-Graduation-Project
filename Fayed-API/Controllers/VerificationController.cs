@@ -21,37 +21,39 @@ namespace Fayed_API.Controllers
 
         // ── Factory-owner: verify-first KYB submission ─────────────────────────────────────────
 
-        // Step 1: upload the KYB documents for analysis. The controller/manager validates size
+        // Step 1: upload the KYB documents for analysis. The factory is resolved from the caller's
+        // token (a Factory user owns exactly one factory). The controller/manager validates size
         // (<=5MB) and extension (.PNG/.JPG/.PDF), then sends the bytes to the AI gateway and
         // returns the extracted data. Nothing is stored at this stage.
-        [HttpPost("factories/{factoryId:int}/extract")]
+        [HttpPost("extract")]
         [Authorize(Roles = "Factory")]
         [RequestSizeLimit(30_000_000)] // a few 5 MB docs in one request
         public async Task<IActionResult> ExtractFromUpload(
-            int factoryId, [FromForm] KybExtractRequest request, CancellationToken cancellationToken)
+            [FromForm] KybExtractRequest request, CancellationToken cancellationToken)
         {
             if (!TryGetUserId(out var userId))
                 return Unauthorized(BaseResponse.Failure("Invalid token.", statusCode: 401));
 
             var response = await _verificationManager.ExtractFromUploadAsync(
-                factoryId, userId, request.Files, cancellationToken);
+                userId, request.Files, cancellationToken);
             return StatusCode(response.StatusCode, response);
         }
 
         // Step 2: once the user confirms the extracted data on the frontend, re-send the same
-        // documents together with the approved extraction. The documents are stored (Cloudinary)
-        // and the result is persisted on a verification case for an officer to decide.
-        [HttpPost("factories/{factoryId:int}/confirm")]
+        // documents together with the approved extraction. The factory is resolved from the token.
+        // The documents are stored (Cloudinary) and the result is persisted on a verification case
+        // for an officer to decide.
+        [HttpPost("confirm")]
         [Authorize(Roles = "Factory")]
         [RequestSizeLimit(30_000_000)]
         public async Task<IActionResult> ConfirmAndStore(
-            int factoryId, [FromForm] KybConfirmRequest request, CancellationToken cancellationToken)
+            [FromForm] KybConfirmRequest request, CancellationToken cancellationToken)
         {
             if (!TryGetUserId(out var userId))
                 return Unauthorized(BaseResponse.Failure("Invalid token.", statusCode: 401));
 
             var response = await _verificationManager.ConfirmAndStoreAsync(
-                factoryId, userId, request.Files, request, cancellationToken);
+                userId, request.Files, request, cancellationToken);
             return StatusCode(response.StatusCode, response);
         }
 

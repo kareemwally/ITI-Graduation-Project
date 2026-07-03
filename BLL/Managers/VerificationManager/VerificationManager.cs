@@ -35,16 +35,14 @@ namespace BLL.Managers.Verification
 
         // ── Verify-first: extract straight from the upload, store nothing ──────────────────────
         public async Task<BaseResponse<KybExtractionResultDto>> ExtractFromUploadAsync(
-            int factoryId, int requestingUserId, IReadOnlyList<IFormFile> files,
+            int requestingUserId, IReadOnlyList<IFormFile> files,
             CancellationToken cancellationToken = default)
         {
-            var factory = await _uow.Repository<Factory>().GetByIdAsync(factoryId);
+            // A Factory user owns exactly one factory — resolve it from the caller, not the URL.
+            var factory = await _uow.Repository<Factory>().FirstOrDefaultAsync(f => f.UserId == requestingUserId);
             if (factory is null)
-                return BaseResponse<KybExtractionResultDto>.Failure("Factory not found.", statusCode: 404);
-
-            if (factory.UserId != requestingUserId)
                 return BaseResponse<KybExtractionResultDto>.Failure(
-                    "You can only submit KYB documents for your own factory.", statusCode: 403);
+                    "You don't have a factory yet. Register a factory first.", statusCode: 404);
 
             if (files is null || files.Count == 0)
                 return BaseResponse<KybExtractionResultDto>.Failure(
@@ -74,7 +72,7 @@ namespace BLL.Managers.Verification
             var analysis = outcome.Analysis!;
             var dto = new KybExtractionResultDto
             {
-                FactoryId = factoryId,
+                FactoryId = factory.Id,
                 ExtractedFields = analysis.ExtractedFields,
                 ConfidenceScore = analysis.ConfidenceScore,
                 Mismatches = analysis.Mismatches,
@@ -93,16 +91,13 @@ namespace BLL.Managers.Verification
 
         // ── Confirm: persist the (re-sent) documents + the approved extraction ─────────────────
         public async Task<BaseResponse<AiVerificationResultDto>> ConfirmAndStoreAsync(
-            int factoryId, int requestingUserId, IReadOnlyList<IFormFile> files, KybConfirmRequest request,
+            int requestingUserId, IReadOnlyList<IFormFile> files, KybConfirmRequest request,
             CancellationToken cancellationToken = default)
         {
-            var factory = await _uow.Repository<Factory>().GetByIdAsync(factoryId);
+            var factory = await _uow.Repository<Factory>().FirstOrDefaultAsync(f => f.UserId == requestingUserId);
             if (factory is null)
-                return BaseResponse<AiVerificationResultDto>.Failure("Factory not found.", statusCode: 404);
-
-            if (factory.UserId != requestingUserId)
                 return BaseResponse<AiVerificationResultDto>.Failure(
-                    "You can only submit KYB documents for your own factory.", statusCode: 403);
+                    "You don't have a factory yet. Register a factory first.", statusCode: 404);
 
             if (files is null || files.Count == 0)
                 return BaseResponse<AiVerificationResultDto>.Failure(
@@ -123,7 +118,7 @@ namespace BLL.Managers.Verification
                 string url;
                 try
                 {
-                    url = await _cloudinary.UploadFileAsync(file, $"factories/{factoryId}/kyb");
+                    url = await _cloudinary.UploadFileAsync(file, $"factories/{factory.Id}/kyb");
                 }
                 catch (Exception ex)
                 {
@@ -136,7 +131,7 @@ namespace BLL.Managers.Verification
 
                 await docRepo.AddAsync(new Document
                 {
-                    FactoryId = factoryId,
+                    FactoryId = factory.Id,
                     DocumentType = DocumentTypeFor(request.DocumentTypes, i),
                     FileUrl = url,
                     UploadedAt = DateTime.UtcNow
@@ -146,10 +141,10 @@ namespace BLL.Managers.Verification
             // 2. Persist the approved AI extraction onto a verification case (advisory; officer decides).
             var analysis = AnalysisResult.FromConfirmRequest(request);
             var (aiResult, caseId) = await PersistAnalysisAsync(
-                factoryId, analysis, request.ModelVersion ?? "unspecified");
+                factory.Id, analysis, request.ModelVersion ?? "unspecified");
 
             return BaseResponse<AiVerificationResultDto>.Success(
-                ToDto(aiResult, caseId, factoryId),
+                ToDto(aiResult, caseId, factory.Id),
                 "Documents stored and verification recorded.", statusCode: 201);
         }
 
