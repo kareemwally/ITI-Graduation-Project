@@ -6,37 +6,34 @@ using Microsoft.AspNetCore.Http;
 namespace BLL.Managers.Verification
 {
     /// <summary>
-    /// AI-assisted KYB (Know-Your-Business) verification for factories. Reads the uploaded
-    /// documents, extracts &amp; cross-checks the claimed data, and produces a recommendation.
+    /// AI-assisted KYB (Know-Your-Business) verification for factories, wired to the registration
+    /// flow: an applicant extracts (anonymously) before registering; registration holds the
+    /// documents pending; an admin reviews and decides, which completes (or rejects) the
+    /// registration.
     /// </summary>
     public interface IVerificationManager
     {
         /// <summary>
-        /// "Verify-first" step: validates the uploaded documents (size + extension), sends their
-        /// bytes straight to the AI gateway, and returns the extracted data for the user to review.
-        /// Nothing is stored — neither the files nor the result.
+        /// Pre-registration step: validates the uploaded documents (size + extension), sends their
+        /// bytes straight to the AI gateway, and returns the extracted data (with mismatches
+        /// against any declared data included in the request). Nothing is stored. Anonymous.
         /// </summary>
         Task<BaseResponse<KybExtractionResultDto>> ExtractFromUploadAsync(
-            int factoryId, int requestingUserId, IReadOnlyList<IFormFile> files,
-            CancellationToken cancellationToken = default);
+            KybExtractRequest request, CancellationToken cancellationToken = default);
 
-        /// <summary>
-        /// "Confirm" step: stores the (re-sent) documents to Cloudinary and persists the approved
-        /// AI extraction result on a verification case, ready for an officer's decision.
-        /// </summary>
-        Task<BaseResponse<AiVerificationResultDto>> ConfirmAndStoreAsync(
-            int factoryId, int requestingUserId, IReadOnlyList<IFormFile> files, KybConfirmRequest request,
-            CancellationToken cancellationToken = default);
-
-        /// <summary>Runs an AI analysis over a factory's already-stored KYB documents and stores the result.</summary>
+        /// <summary>Admin: re-runs an AI analysis over a factory's permanently stored documents.</summary>
         Task<BaseResponse<AiVerificationResultDto>> RunAiVerificationAsync(int factoryId);
 
         /// <summary>Returns the AI result stored for a given verification case, if any.</summary>
         Task<BaseResponse<AiVerificationResultDto>> GetResultByCaseAsync(int verificationCaseId);
 
+        /// <summary>Admin: lists verification cases, optionally filtered by status (e.g. UnderReview).</summary>
+        Task<IReadOnlyList<VerificationCaseDto>> ListCasesAsync(string? status = null);
+
         /// <summary>
         /// Records a human officer's final decision: closes the case, sets the factory's
-        /// verification status, and writes an audit log entry.
+        /// verification status (Verified factories may trade), and writes an audit log entry.
+        /// The documents themselves were already stored by the registration flow.
         /// </summary>
         Task<BaseResponse<VerificationCaseDto>> DecideCaseAsync(
             int verificationCaseId, int reviewerId, VerificationDecision decision, string? notes);

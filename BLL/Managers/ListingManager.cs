@@ -3,6 +3,7 @@ using BLL.DTOs.Listings;
 using BLL.Mapping;
 using DAL.Models;
 using DAL.Models.Enums;
+using DAL.Models.ExceptionModels;
 using DAL.UnitOfWork;
 using Microsoft.EntityFrameworkCore;
 using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
@@ -59,6 +60,11 @@ namespace BLL.Managers
 
         public async Task<ListingDetailsDto> CreateAsync(CreateListingDto dto)
         {
+            // Only admin-approved factories may sell — Pending factories can log in but not trade.
+            var factory = await _uow.Repository<Factory>().GetByIdAsync(dto.FactoryId);
+            if (factory is null || factory.VerificationStatus != VerificationStatus.Verified)
+                throw new FactoryNotVerifiedException();
+
             var entity = dto.ToEntity();
             entity.Status = ListingStatus.Draft;
             entity.CreatedAt = DateTime.UtcNow;
