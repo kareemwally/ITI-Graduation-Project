@@ -35,14 +35,46 @@ namespace BLL.AI
             return null;
         }
 
-        /// <summary>Reads an already-validated upload into an <see cref="AiAttachment"/> for the model.</summary>
-        public static async Task<AiAttachment> ToAttachmentAsync(IFormFile file, CancellationToken cancellationToken = default)
+        /// <summary>PDF pages rasterized per document — registry extracts are often multi-page scans.</summary>
+        public const int MaxPdfPagesConverted = 3;
+
+        /// <summary>
+        /// Reads an already-validated upload into attachments for the model. Images pass through
+        /// as-is; PDFs are rasterized to PNG pages first, because the gateway's vision models only
+        /// accept image formats (gif/jpeg/png/webp).
+        /// </summary>
+        public static async Task<IReadOnlyList<AiAttachment>> ToAttachmentsAsync(
+            IFormFile file, CancellationToken cancellationToken = default)
         {
-            return new AiAttachment
+            var bytes = await ToBytesAsync(file, cancellationToken);
+
+            if (!Path.GetExtension(file.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
             {
-                MimeType = MimeFor(file.FileName),
-                Base64Data = Convert.ToBase64String(await ToBytesAsync(file, cancellationToken))
-            };
+                return new[]
+                {
+                    new AiAttachment { MimeType = MimeFor(file.FileName), Base64Data = Convert.ToBase64String(bytes) }
+                };
+            }
+
+            var attachments = new List<AiAttachment>();
+            // 150 DPI keeps an A4 page ~1200x1700 px — sharp enough to read, small enough to send.
+            foreach (var page in PDFtoImage.Conversion.ToImages(
+                bytes, options: new PDFtoImage.RenderOptions(Dpi: 150)))
+            {
+                using (page)
+                {
+                    if (attachments.Count >= MaxPdfPagesConverted)
+                        continue; // keep enumerating so every rendered bitmap is disposed
+
+                    using var encoded = page.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+                    attachments.Add(new AiAttachment
+                    {
+                        MimeType = "image/png",
+                        Base64Data = Convert.ToBase64String(encoded.ToArray())
+                    });
+                }
+            }
+            return attachments;
         }
 
         /// <summary>Reads an upload's raw bytes (e.g. to hold a pending KYB document in the database).</summary>

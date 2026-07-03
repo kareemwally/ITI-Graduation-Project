@@ -50,10 +50,11 @@ namespace BLL.Managers.Verification
                     return BaseResponse<KybExtractionResultDto>.Failure(error, statusCode: 400);
             }
 
-            // 2. Read the bytes and hand them to the active provider for extraction.
+            // 2. Read the bytes and hand them to the active provider for extraction
+            //    (PDFs are rasterized to PNG pages — the gateway only accepts images).
             var attachments = new List<AiAttachment>();
             foreach (var file in files.Take(MaxDocumentsAnalyzed))
-                attachments.Add(await KybUpload.ToAttachmentAsync(file, cancellationToken));
+                attachments.AddRange(await KybUpload.ToAttachmentsAsync(file, cancellationToken));
 
             var descriptors = files.Take(MaxDocumentsAnalyzed)
                 .Select(f => ("document", f.FileName))
@@ -424,7 +425,7 @@ Rules:
 - Extract each value in its original language exactly as printed (Arabic or English). Do not translate.
 - governorate is the Egyptian governorate implied by the address (e.g. ""Cairo"" / ""القاهرة"").
 - If a field cannot be read in any document, set it to null.
-- Add one mismatch entry for every declared value that conflicts with what you found (compare legalName, commercialRegistryNo, taxCardNo, address, sector, ownerName, nationalId). Declared values marked (not provided) are not mismatches. Return an empty array when everything matches.
+- Add one mismatch entry for every declared value that conflicts with what you found (compare legalName, commercialRegistryNo, taxCardNo, address, sector, ownerName, nationalId). NEVER report a field whose declared value is (not provided) — omit it entirely. Return an empty array when everything matches.
 - Recommend 'reject' for clear conflicts (different registry/tax number, different name or national id), 'review' for low confidence or missing/unreadable documents, 'approve' otherwise.";
 
         private static string BuildUserPrompt(
@@ -471,10 +472,17 @@ Rules:
                     result.ConfidenceScore = Math.Clamp(score.GetDecimal(), 0m, 1m);
 
                 if (root.TryGetProperty("mismatches", out var mismatches) &&
-                    mismatches.ValueKind != JsonValueKind.Null)
+                    mismatches.ValueKind == JsonValueKind.Array)
                 {
-                    var text = mismatches.GetRawText();
-                    result.Mismatches = text == "[]" ? null : text;
+                    // The model sometimes flags fields the applicant never declared — drop those:
+                    // a "(not provided)" declared value can't conflict with anything.
+                    var real = mismatches.EnumerateArray()
+                        .Where(m => m.TryGetProperty("declared", out var declared)
+                                    && declared.ValueKind == JsonValueKind.String
+                                    && !string.IsNullOrWhiteSpace(declared.GetString())
+                                    && declared.GetString() != "(not provided)")
+                        .ToList();
+                    result.Mismatches = real.Count == 0 ? null : JsonSerializer.Serialize(real);
                 }
 
                 if (root.TryGetProperty("recommendation", out var rec) &&
