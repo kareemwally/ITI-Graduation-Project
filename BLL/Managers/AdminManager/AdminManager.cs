@@ -283,31 +283,28 @@ namespace BLL.Managers.AdminManager
             if (!Enum.TryParse<DisputeStatus>(status, true, out var disputeStatus))
                 return BaseResponse<IEnumerable<DisputeSummaryDto>>.Failure("حالة النزاع غير صحيحة.");
 
-            var disputes = await _context.Disputes
+            var rawDisputes = await _context.Disputes
                 .AsNoTracking()
                 .Include(d => d.Order).ThenInclude(o => o.Buyer)
                 .Include(d => d.Order).ThenInclude(o => o.Seller)
-                // لو عامل Relation للمحكم في الموديل، ممكن تحتاج تضيف .Include(d => d.Mediator) هنا
                 .Where(d => !d.IsDeleted && d.Status == disputeStatus)
                 .OrderByDescending(d => d.CreatedAt)
-                .Select(d => new DisputeSummaryDto
-                {
-                    DisputeId = d.Id,
-                    DisputeIdentifier = $"DIS-{d.Id}",
-                    OrderIdentifier = $"ORD-{d.OrderId}",
-                    BuyerName = d.Order.Buyer.Name,
-                    SellerName = d.Order.Seller.Name,
-                    Reason = d.Reason.ToString(),
-                    Status = d.Status.ToString(),
-                    StatusArabic = GetDisputeStatusArabic(d.Status),
+                .ToListAsync();
 
-                    // الداتا الجديدة بتاعة النزاعات المنتهية (هترجع Null لو النزاع لسه مفتوح)
-                    ResolutionDecision = d.Status == DisputeStatus.Resolved ? (d.Order.Status == OrderStatus.Completed ? "تمت التسوية المالية للبائع" : "تم تعويض المشتري") : null,
-                    ResolutionDate = d.Status == DisputeStatus.Resolved ? d.CreatedAt.ToString("yyyy-MM-dd") : null,
-
-                    // لو معندكش Navigation لاسم الأدمن في موديل Dispute، ممكن نبعتها كقيمة افتراضية حالياً أو لو عندك Navigation هتكون: d.Mediator.Name
-                    MediatorName = d.Status == DisputeStatus.Resolved ? "أدمن المنصة" : null
-                }).ToListAsync();
+            var disputes = rawDisputes.Select(d => new DisputeSummaryDto
+            {
+                DisputeId = d.Id,
+                DisputeIdentifier = $"DIS-{d.Id}",
+                OrderIdentifier = $"ORD-{d.OrderId}",
+                BuyerName = d.Order.Buyer.Name,
+                SellerName = d.Order.Seller.Name,
+                Reason = d.Reason.ToString(),
+                Status = d.Status.ToString(),
+                StatusArabic = GetDisputeStatusArabic(d.Status),
+                ResolutionDecision = d.Status == DisputeStatus.Resolved ? (d.Order.Status == OrderStatus.Completed ? "تمت التسوية المالية للبائع" : "تم تعويض المشتري") : null,
+                ResolutionDate = d.Status == DisputeStatus.Resolved ? d.CreatedAt.ToString("yyyy-MM-dd") : null,
+                MediatorName = d.Status == DisputeStatus.Resolved ? "أدمن المنصة" : null
+            }).ToList();
 
             return BaseResponse<IEnumerable<DisputeSummaryDto>>.Success(disputes, "تم استرجاع قائمة النزاعات بنجاح.");
         }

@@ -54,7 +54,4 @@ namespace DTOs.Admin
     {
         public string MessageText { get; set; } = null!;
     }
-
-
-
 }

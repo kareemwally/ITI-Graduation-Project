@@ -91,9 +91,9 @@ namespace Fayed_API.Controllers
 
         private int GetCurrentUserId()
         {
-            var claimValue = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            int.TryParse(claimValue, out int userId);
-            return userId;
+            var claimValue = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? throw new UnauthorizedAccessException("المستخدم غير موثوق.");
+            return int.Parse(claimValue);
         }
     }
 }

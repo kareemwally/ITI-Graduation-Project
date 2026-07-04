@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using DAL.Models.Enums;
+using System.ComponentModel.DataAnnotations;
 
 namespace BLL.DTOs.Disputes
 {
@@ -6,6 +7,9 @@ namespace BLL.DTOs.Disputes
     {
         [Required]
         public int OrderId { get; set; }
+
+        [Required]
+        public DisputeReason Reason { get; set; }
 
         [Required]
         [MaxLength(200)]

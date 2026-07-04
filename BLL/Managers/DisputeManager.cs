@@ -96,6 +96,7 @@ namespace BLL.Managers
                 RaisedById = currentUserId,
                 Title = dto.Title,
                 Description = dto.Description,
+                Reason = dto.Reason,
                 Status = DisputeStatus.Opened,
                 CreatedAt = DateTime.UtcNow
             };

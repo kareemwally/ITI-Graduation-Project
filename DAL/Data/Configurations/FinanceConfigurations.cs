@@ -149,4 +149,39 @@ namespace DAL.Data.Configurations
                    .OnDelete(DeleteBehavior.Restrict);
         }
     }
+
+    public class DisputeConfiguration : IEntityTypeConfiguration<Dispute>
+    {
+        public void Configure(EntityTypeBuilder<Dispute> builder)
+        {
+            builder.ToTable("Disputes");
+            builder.HasKey(d => d.Id);
+
+            builder.Property(d => d.Title).HasMaxLength(200).IsRequired();
+            builder.Property(d => d.Description).HasMaxLength(2000).IsRequired();
+            builder.Property(d => d.ResolutionNotes).HasMaxLength(1000);
+
+            builder.Property(d => d.Status)
+                   .HasConversion<int>();
+            builder.Property(d => d.Reason)
+                   .HasConversion<int>();
+
+            builder.HasQueryFilter(d => !d.IsDeleted);
+
+            builder.HasOne(d => d.Order)
+                   .WithMany(o => o.Disputes)
+                   .HasForeignKey(d => d.OrderId)
+                   .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(d => d.RaisedBy)
+                   .WithMany()
+                   .HasForeignKey(d => d.RaisedById)
+                   .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(d => d.Mediator)
+                   .WithMany()
+                   .HasForeignKey(d => d.MediatorId)
+                   .OnDelete(DeleteBehavior.SetNull);
+        }
+    }
 }
