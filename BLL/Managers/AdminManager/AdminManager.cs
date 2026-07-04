@@ -57,7 +57,7 @@ namespace BLL.Managers.AdminManager
 
             var openDisputes = await _context.Disputes
                 .AsNoTracking()
-                .CountAsync(d => !d.IsDeleted && d.Status == DisputeStatus.Open);
+                .CountAsync(d => !d.IsDeleted && d.Status == DisputeStatus.Opened);
 
             var totalActiveListings = await _context.Listings.CountAsync(l => !l.IsDeleted);
             var categoryGrouping = await _context.Listings
@@ -315,10 +315,10 @@ namespace BLL.Managers.AdminManager
         {
             return status switch
             {
-                DisputeStatus.Open => "مفتوحة",
-                DisputeStatus.underReview => "قيد المعاينة",
+                DisputeStatus.Opened => "مفتوحة",
+                DisputeStatus.UnderReview => "قيد المعاينة",
                 DisputeStatus.Resolved => "منتهية",
-                DisputeStatus.closed => "مغلقة",
+                DisputeStatus.Cancelled => "مغلقة",
                 _ => "غير محدد"
             };
         }
@@ -377,7 +377,7 @@ namespace BLL.Managers.AdminManager
             if (dispute == null)
                 return BaseResponse<bool>.Failure("النزاع غير موجود.");
 
-            if (dispute.Status != DisputeStatus.Open)
+            if (dispute.Status != DisputeStatus.Opened)
                 return BaseResponse<bool>.Failure("هذا النزاع مغلق بالفعل.");
 
             // 1. تنفيذ الحكم المالي وتحديث حالة الأوردر

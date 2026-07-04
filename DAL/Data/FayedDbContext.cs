@@ -17,7 +17,6 @@ namespace DAL.Data
         }
 
         public DbSet<PurchaseOffer> PurchaseOffers => Set<PurchaseOffer>();
-        public DbSet<Dispute> Disputes => Set<Dispute>();
         // Geography
         public DbSet<Governorate> Governorates => Set<Governorate>();
         public DbSet<City> Cities => Set<City>();
@@ -51,6 +50,7 @@ namespace DAL.Data
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+        public DbSet<Dispute> Disputes => Set<Dispute>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             // سطر أساسي وجوهري جداً عشان جداول الأيدنتيتي تترسم وتبني علاقاتها الداخلية صح قبل أي كود تاني

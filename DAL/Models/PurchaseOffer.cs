@@ -29,7 +29,7 @@ namespace DAL.Models
         public string? BuyerMessage { get; set; }
 
         // حالة العرض
-        public OfferStatus Status { get; set; } = OfferStatus.pending;
+        public OfferStatus Status { get; set; } = OfferStatus.Pending;
 
         public bool IsDeleted { get; set; }
         public DateTime? DeletedAt { get; set; }

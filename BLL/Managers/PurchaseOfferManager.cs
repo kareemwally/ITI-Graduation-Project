@@ -37,7 +37,7 @@ namespace BLL.Managers
                 OfferedPricePerTon = dto.OfferedPricePerTon,
                 TotalValue = dto.RequestedQuantity * dto.OfferedPricePerTon,
                 BuyerMessage = dto.BuyerMessage,
-                Status = OfferStatus.pending
+                Status = OfferStatus.Pending
             };
 
             await _unitOfWork.Repository<PurchaseOffer>().AddAsync(offer);
@@ -65,10 +65,10 @@ namespace BLL.Managers
                 if (listing.Factory.UserId != sellerId)
                     return new BaseResponse<bool> { IsSuccess = false, Message = "غير مصرح لك بالرد." };
 
-                if (offer.Status != OfferStatus.pending)
+                if (offer.Status != OfferStatus.Pending)
                     return new BaseResponse<bool> { IsSuccess = false, Message = "تم الرد مسبقاً." };
 
-                offer.Status = isAccepted ? OfferStatus.Accepted : OfferStatus.Regjected;
+                offer.Status = isAccepted ? OfferStatus.Accepted : OfferStatus.Rejected;
 
                 if (isAccepted)
                 {
@@ -84,7 +84,7 @@ namespace BLL.Managers
                         SellerId = sellerId,
                         AgreedQuantity = offer.RequestedQuantity,
                         AgreedTotalPrice = offer.TotalValue,
-                        Status = OrderStatus.PendingPayment,
+                        Status = OrderStatus.PaymentPending,
                         CreatedAt = DateTime.UtcNow
                     };
                     await _unitOfWork.Repository<Order>().AddAsync(newOrder);
