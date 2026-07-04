@@ -48,13 +48,18 @@ namespace BLL.ServiceExtension
             services.AddScoped<IVerificationManager, VerificationManager>();
             services.AddScoped<IDocumentManager, DocumentManager>();
 
-            // Government registry check — implementation picked via "Gov:Verifier"
-            // (Stub for demos/tests, Playwright for real portal checks on a dev machine).
+            // Government registry check — implementation picked via "Gov:Verifier":
+            //   Stub (default) · Playwright (browser on a dev/Egyptian machine) · N8n (webhook to
+            //   an external n8n workflow that runs the browser where it can reach the portal).
             services.AddScoped<PlaywrightGovernmentVerifier>(); // always resolvable for session capture
             services.AddScoped<IGovernmentRegistryVerifier>(sp =>
-                string.Equals(configuration["Gov:Verifier"], "Playwright", StringComparison.OrdinalIgnoreCase)
-                    ? sp.GetRequiredService<PlaywrightGovernmentVerifier>()
-                    : new StubGovernmentVerifier(configuration));
+                (configuration["Gov:Verifier"] ?? "Stub").ToLowerInvariant() switch
+                {
+                    "playwright" => sp.GetRequiredService<PlaywrightGovernmentVerifier>(),
+                    "n8n" => new N8nGovernmentVerifier(
+                        sp.GetRequiredService<IHttpClientFactory>(), configuration),
+                    _ => new StubGovernmentVerifier(configuration)
+                });
 
             services.AddValidatorsFromAssemblyContaining<CreateListingDtoValidator>();
             services.AddScoped<IAuthService, AuthService>();
