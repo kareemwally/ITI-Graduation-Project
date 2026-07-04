@@ -63,13 +63,20 @@ namespace BLL.AI.Providers
                 message = new { role = "user", content = request.UserPrompt };
             }
 
-            var body = new
+            var body = new Dictionary<string, object?>
             {
-                model_id = model,
-                messages = new[] { message },
-                system_prompt = request.SystemPrompt,
-                max_tokens = request.MaxOutputTokens
+                ["model_id"] = model,
+                ["messages"] = new[] { message },
+                ["system_prompt"] = request.SystemPrompt,
+                ["max_tokens"] = request.MaxOutputTokens
             };
+
+            // Claude 4.5+ deprecated temperature and only accepts the default (1). The gateway
+            // injects its own default when the field is omitted, which Bedrock rejects for these
+            // models — so send an explicit 1 for Anthropic and let other models keep the gateway
+            // default.
+            if (model.StartsWith("anthropic.", StringComparison.OrdinalIgnoreCase))
+                body["temperature"] = 1;
 
             var json = JsonSerializer.Serialize(body);
             var client = _httpClientFactory.CreateClient();
