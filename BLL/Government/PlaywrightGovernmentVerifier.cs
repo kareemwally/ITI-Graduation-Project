@@ -28,9 +28,12 @@ namespace BLL.Government
         private readonly string _storageStatePath;
         private readonly bool _headless;
         private readonly float _timeoutMs;
-        private readonly string? _username;
+        private readonly bool _debug;
+        private readonly string _debugPath;
+        private readonly bool _reuseSession;
+        private readonly string? _mobile;
         private readonly string? _password;
-        private readonly string _usernameSelector;
+        private readonly string _mobileSelector;
         private readonly string _passwordSelector;
         private readonly string _submitSelector;
         private readonly string _otpSelector;
@@ -45,20 +48,31 @@ namespace BLL.Government
                                 "Fayed", "gov-session.json");
             _headless = !bool.TryParse(configuration["Gov:Headed"], out var headed) || !headed;
             _timeoutMs = float.TryParse(configuration["Gov:TimeoutSeconds"], out var s) ? s * 1000 : 60_000;
+            _debug = bool.TryParse(configuration["Gov:Debug"], out var dbg) && dbg;
+            _debugPath = configuration["Gov:DebugPath"] ?? Path.GetTempPath();
+            // Reusing a cached session is faster but the portal's SSO cookies make a re-login flaky;
+            // default to a clean fresh login per check (reliable). Opt in with Gov:ReuseSession=true.
+            _reuseSession = bool.TryParse(configuration["Gov:ReuseSession"], out var rs) && rs;
 
-            _username = configuration["Gov:Username"];
+            // Digital Egypt (Keycloak) login is two-step: mobile number -> "التالي", then
+            // password -> "تسجيل الدخول". Selectors/button texts are overridable via config.
+            _mobile = configuration["Gov:Mobile"] ?? configuration["Gov:Username"];
             _password = configuration["Gov:Password"];
-            _usernameSelector = configuration["Gov:UsernameSelector"]
-                ?? "input[name='username'], input[name='nationalId'], input[type='tel'], input[type='text']:not([type='password'])";
-            _passwordSelector = configuration["Gov:PasswordSelector"] ?? "input[type='password']";
-            _submitSelector = configuration["Gov:SubmitSelector"] ?? "button[type='submit']";
+            _mobileSelector = configuration["Gov:MobileSelector"]
+                ?? "input#username, input[name='username'], input[type='tel']";
+            _passwordSelector = configuration["Gov:PasswordSelector"]
+                ?? "input#password, input[name='password'], input[type='password']";
+            // Keycloak's login/next control keeps a stable id across both steps; the visible label
+            // ("التالى" then "تسجيل الدخول") is an input value, so we click by control, not text.
+            _submitSelector = configuration["Gov:SubmitSelector"]
+                ?? "#kc-login, input[type='submit'], button[type='submit']";
             _otpSelector = configuration["Gov:OtpSelector"]
                 ?? "input[name='otp'], input[autocomplete='one-time-code'], input[name='code']";
         }
 
         public string Name => "Playwright";
 
-        private bool HasCredentials => !string.IsNullOrWhiteSpace(_username) && !string.IsNullOrWhiteSpace(_password);
+        private bool HasCredentials => !string.IsNullOrWhiteSpace(_mobile) && !string.IsNullOrWhiteSpace(_password);
 
         public async Task<GovRegistryCheckResult> VerifyAsync(
             string? commercialRegistryNo, string? taxNo, CancellationToken cancellationToken = default)
@@ -66,20 +80,20 @@ namespace BLL.Government
             if (string.IsNullOrWhiteSpace(commercialRegistryNo) && string.IsNullOrWhiteSpace(taxNo))
                 return GovRegistryCheckResult.Failed("No registry or tax number to check.");
 
-            if (!File.Exists(_storageStatePath) && !HasCredentials)
+            var useCachedSession = _reuseSession && File.Exists(_storageStatePath);
+            if (!useCachedSession && !HasCredentials)
                 return GovRegistryCheckResult.Failed(
-                    "No government session and no credentials configured. Set Gov:Username / Gov:Password " +
-                    "(user-secrets), or capture a session once via POST /api/verification/government/session/refresh.");
+                    "No usable government session and no credentials configured. Set Gov:Mobile / Gov:Password " +
+                    "(user-secrets), or capture a session via POST /api/verification/government/session/refresh.");
 
             try
             {
                 using var playwright = await Playwright.CreateAsync();
                 await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = _headless });
 
-                // Start from the cached session when we have one; otherwise a clean context we'll
-                // authenticate with credentials.
+                // Reuse the cached session only when opted in; otherwise a clean context we log into.
                 var contextOptions = new BrowserNewContextOptions { Locale = "ar-EG" };
-                if (File.Exists(_storageStatePath))
+                if (useCachedSession)
                     contextOptions.StorageStatePath = _storageStatePath;
 
                 await using var context = await browser.NewContextAsync(contextOptions);
@@ -88,60 +102,103 @@ namespace BLL.Government
 
                 await page.GotoAsync(_serviceUrl, new() { WaitUntil = WaitUntilState.NetworkIdle });
 
-                // If the cached session is missing/expired the portal shows the login screen —
-                // refresh it with the stored credentials (and persist the new session).
-                if (IsLoginPage(page.Url) || await HasPasswordFieldAsync(page))
+                if (_debug) await DumpAsync(page, "1-landing");
+
+                // The service page is public, but the wizard needs a signed-in citizen. When the
+                // cached session isn't active, the terms page shows a "تسجيل الدخول" entry that
+                // redirects to the Keycloak login — click it, then log in with the credentials.
+                if (!await IsAuthenticatedAsync(page))
                 {
-                    var authError = await RefreshWithCredentialsAsync(context, page, cancellationToken);
+                    if (!HasCredentials && !File.Exists(_storageStatePath))
+                        return GovRegistryCheckResult.Failed(
+                            "Not signed in to the government portal and no credentials configured. " +
+                            "Set Gov:Mobile / Gov:Password, or capture a session via session/refresh.");
+
+                    // The portal opens the Keycloak login in a popup and, once it succeeds, the
+                    // popup's callback postMessages the token back to THIS (still-alive) tab. So we
+                    // drive the login inside the popup and then wait for the main tab to pick up the
+                    // session — without reloading it (a reload would destroy the PKCE/opener state).
+                    var popupWait = context.WaitForPageAsync();
+                    await ClickLoginEntryAsync(page);
+
+                    IPage? popup = null;
+                    try { popup = await popupWait.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken); }
+                    catch (TimeoutException) { /* no popup — same-tab login */ }
+
+                    if (popup is not null)
+                    {
+                        await popup.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
+                        popup.SetDefaultTimeout(_timeoutMs);
+                    }
+
+                    var authError = await RefreshWithCredentialsAsync(context, popup ?? page, cancellationToken);
                     if (authError is not null)
                         return GovRegistryCheckResult.Failed(authError);
 
-                    await page.GotoAsync(_serviceUrl, new() { WaitUntil = WaitUntilState.NetworkIdle });
-                    if (IsLoginPage(page.Url))
+                    // Poll the main tab for the session (postMessage handshake) — no reload.
+                    var authed = false;
+                    for (var i = 0; i < 90 && !authed; i++)
+                    {
+                        authed = await IsAuthenticatedAsync(page);
+                        if (!authed) await Task.Delay(500, cancellationToken);
+                    }
+                    if (_debug) await DumpAsync(page, "3-after-login");
+
+                    if (!authed)
                         return GovRegistryCheckResult.Failed(
-                            "Still not authenticated after credential login — the portal may require OTP for this session.");
+                            "Signed in on the login page but the portal tab did not pick up the session " +
+                            "(likely an OTP step or the popup handshake). Try a one-time headed session/refresh.");
+
+                    // Optionally persist the authenticated session, then land on the service page.
+                    if (_reuseSession)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(_storageStatePath)!);
+                        await context.StorageStateAsync(new() { Path = _storageStatePath });
+                    }
+                    await page.GotoAsync(_serviceUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 }
 
+                if (_debug) await DumpAsync(page, "4-terms");
+
                 // Terms page: tick "أوافق على الشروط والأحكام" and press "بدء الخدمة".
-                var agree = page.Locator("input[type=checkbox]").First;
-                if (await agree.IsVisibleAsync())
-                    await agree.CheckAsync();
+                // Dispatch the click straight to the element (bubbles to React's handler) — a sticky
+                // header / chat widget on the portal otherwise intercepts a positional click.
+                await AcceptTermsAsync(page);
                 var start = page.GetByText("بدء الخدمة", new() { Exact = false }).First;
                 if (await start.IsVisibleAsync())
                 {
-                    await start.ClickAsync();
+                    await start.DispatchEventAsync("click");
                     await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
-                    if (IsLoginPage(page.Url))
-                        return GovRegistryCheckResult.Failed(
-                            "Government session expired mid-flow — retry, or capture a fresh session via session/refresh.");
                 }
+                if (_debug) await DumpAsync(page, "5-step1");
 
                 // Step 1: prefer the tax-number search (the unified-code search is unreliable on
                 // the portal), fall back to the registry-number search.
                 string number;
                 if (!string.IsNullOrWhiteSpace(taxNo))
                 {
-                    await page.GetByText("البحث بالرقم الضريبي").ClickAsync();
+                    await page.GetByText("البحث بالرقم الضريبي").First.DispatchEventAsync("click");
                     number = DigitsOnly(taxNo);
                 }
                 else
                 {
-                    await page.GetByText("البحث برقم السجل التجاري").ClickAsync();
+                    await page.GetByText("البحث برقم السجل التجاري").First.DispatchEventAsync("click");
                     number = DigitsOnly(commercialRegistryNo!);
                 }
 
                 var input = page.Locator("input[type=text], input:not([type])").First;
                 await input.FillAsync(number);
-                await page.GetByText("التالي", new() { Exact = false }).First.ClickAsync();
+                await page.GetByText("التالي", new() { Exact = false }).First.DispatchEventAsync("click");
 
-                // Step 2: either result cards (each carrying a unified-code chip), an error toast
-                // ("لقد حدث خطأ"), or a no-results message.
+                // Step 2: either result cards (each carrying a unified-code chip), or the
+                // "لقد حدث خطأ" toast which — per the portal's behaviour — means no registry
+                // exists for that number (i.e. NotFound, not a technical failure).
                 var resultChip = page.GetByText("الرقم الموحد للسجل التجارى").First;
-                var errorToast = page.GetByText("لقد حدث خطأ").First;
+                var notFoundToast = page.GetByText("لقد حدث خطأ").First;
 
                 var winner = await Task.WhenAny(
                     WaitFor(resultChip, "results"),
-                    WaitFor(errorToast, "error"),
+                    WaitFor(notFoundToast, "notfound"),
                     Task.Delay(TimeSpan.FromMilliseconds(_timeoutMs), cancellationToken)
                         .ContinueWith(_ => "timeout", cancellationToken));
 
@@ -155,13 +212,15 @@ namespace BLL.Government
                             Entries = entries,
                             Message = entries.Count > 0
                                 ? $"Government portal returned {entries.Count} registry entr{(entries.Count == 1 ? "y" : "ies")}."
-                                : "The portal reached the results step but no entries could be read."
+                                : "No registry found for this number on the government portal."
                         };
 
-                    case "error":
-                        return GovRegistryCheckResult.Failed(
-                            "The government portal reported an error for this inquiry (لقد حدث خطأ). " +
-                            "This can mean an invalid number or a temporary portal issue — retry or check manually.");
+                    case "notfound":
+                        return new GovRegistryCheckResult
+                        {
+                            Status = GovCheckStatus.NotFound,
+                            Message = "No commercial registry exists for this number on the government portal (لقد حدث خطأ)."
+                        };
 
                     default:
                         return GovRegistryCheckResult.Failed(
@@ -239,37 +298,56 @@ namespace BLL.Government
         {
             if (!HasCredentials)
                 return "Government session expired and no credentials are configured " +
-                       "(Gov:Username / Gov:Password). Capture a session via session/refresh.";
+                       "(Gov:Mobile / Gov:Password). Capture a session via session/refresh.";
 
             // Make sure we're on the login page.
-            if (!IsLoginPage(page.Url) && !await HasPasswordFieldAsync(page))
-                await page.GotoAsync(_loginUrl, new() { WaitUntil = WaitUntilState.NetworkIdle });
+            if (!IsLoginPage(page.Url) && !await HasMobileFieldAsync(page))
+                await page.GotoAsync(_loginUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+
+            if (_debug) await DumpAsync(page, "login-mobile");
 
             try
             {
-                await page.Locator(_usernameSelector).First.FillAsync(_username!);
-                await page.Locator(_passwordSelector).First.FillAsync(_password!);
+                // Step 1: mobile number -> submit ("التالى").
+                await page.Locator(_mobileSelector).First.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+                await page.Locator(_mobileSelector).First.FillAsync(_mobile!);
                 await page.Locator(_submitSelector).First.ClickAsync();
-                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle); } catch { /* nav */ }
+
+                if (_debug && !page.IsClosed) await DumpAsync(page, "login-after-mobile");
+
+                // Step 2: password -> submit ("تسجيل الدخول"). Skip if the popup already closed
+                // (some SSO flows complete right after the mobile step).
+                if (!page.IsClosed)
+                {
+                    await page.Locator(_passwordSelector).First.WaitForAsync(
+                        new() { State = WaitForSelectorState.Visible, Timeout = 20_000 });
+                    await page.Locator(_passwordSelector).First.FillAsync(_password!);
+                    await page.Locator(_submitSelector).First.ClickAsync();
+                    try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle); } catch { /* nav/close */ }
+                }
             }
             catch (Exception ex)
             {
-                return "Could not drive the government login form (selectors may need updating for " +
-                       $"the live site — set Gov:UsernameSelector / Gov:PasswordSelector / Gov:SubmitSelector): {ex.Message}";
+                // A closed popup almost always means the OIDC login finished and the window
+                // auto-closed — treat that as success and let the caller confirm via the main page.
+                if (!page.IsClosed && !await SafeIsOtpAsync(page))
+                    return "Could not drive the government login form (selectors may need updating — " +
+                           $"Gov:MobileSelector / Gov:PasswordSelector / Gov:SubmitSelector): {ex.Message}";
             }
 
-            // The portal may still challenge a fresh (untrusted-device) login with OTP.
-            if (await IsOtpChallengeAsync(page))
+            if (_debug && !page.IsClosed) await DumpAsync(page, "login-after-submit");
+
+            // A fresh (untrusted-device) login may still be challenged with OTP.
+            if (await SafeIsOtpAsync(page))
                 return "The government portal requested an OTP for this login. A headless login " +
                        "cannot complete it — run POST /api/verification/government/session/refresh once " +
                        "(headed, enter the OTP) to seed a trusted session; credential refresh then works after.";
 
-            if (IsLoginPage(page.Url) || await HasPasswordFieldAsync(page))
-                return "Government login failed — check Gov:Username / Gov:Password (or the login page changed).";
+            if (!page.IsClosed && (IsLoginPage(page.Url) || await HasPasswordFieldAsync(page)))
+                return "Government login failed — check Gov:Mobile / Gov:Password (or the login page changed).";
 
-            // Success: persist the trusted-device cookies so the next check skips login entirely.
-            Directory.CreateDirectory(Path.GetDirectoryName(_storageStatePath)!);
-            await context.StorageStateAsync(new() { Path = _storageStatePath });
+            // The caller confirms the main tab picked up the session and persists it if configured.
             return null;
         }
 
@@ -277,6 +355,96 @@ namespace BLL.Government
         {
             try { return await page.Locator(_passwordSelector).First.IsVisibleAsync(); }
             catch { return false; }
+        }
+
+        private async Task<bool> HasMobileFieldAsync(IPage page)
+        {
+            try { return await page.Locator(_mobileSelector).First.IsVisibleAsync(); }
+            catch { return false; }
+        }
+
+        /// <summary>Signed in when the portal shows no visible "تسجيل الدخول" entry.</summary>
+        private static async Task<bool> IsAuthenticatedAsync(IPage page)
+        {
+            try
+            {
+                var login = page.GetByText("تسجيل الدخول", new() { Exact = false });
+                var count = await login.CountAsync();
+                for (var i = 0; i < count; i++)
+                    if (await login.Nth(i).IsVisibleAsync())
+                        return false;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static async Task ClickLoginEntryAsync(IPage page)
+        {
+            await page.GetByText("تسجيل الدخول", new() { Exact = false }).First.ClickAsync();
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        }
+
+        /// <summary>
+        /// Ticks the "أوافق على الشروط والأحكام" box. The portal renders a MUI checkbox whose real
+        /// input can be disabled/hidden, so we try the label, then the wrapper, then a forced check —
+        /// and never hang the whole flow on it.
+        /// </summary>
+        private async Task AcceptTermsAsync(IPage page)
+        {
+            try
+            {
+                var label = page.GetByText("أوافق", new() { Exact = false }).First;
+                if (await label.CountAsync() > 0 && await label.IsVisibleAsync())
+                {
+                    await label.ClickAsync(new() { Timeout = 5000 });
+                    return;
+                }
+            }
+            catch { /* fall through */ }
+
+            try
+            {
+                var box = page.Locator("input[type=checkbox]:not([disabled])").First;
+                if (await box.CountAsync() > 0)
+                {
+                    await box.CheckAsync(new() { Timeout = 5000 });
+                    return;
+                }
+            }
+            catch { /* fall through */ }
+
+            try { await page.Locator("input[type=checkbox]").First.CheckAsync(new() { Force = true, Timeout = 5000 }); }
+            catch { /* leave it — بدء الخدمة may still be clickable */ }
+        }
+
+        /// <summary>Saves a screenshot + HTML of the current page for offline debugging (Gov:Debug).</summary>
+        private async Task DumpAsync(IPage page, string tag)
+        {
+            try
+            {
+                Directory.CreateDirectory(_debugPath);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(_debugPath, $"gov-{tag}.png"), FullPage = true });
+                await File.WriteAllTextAsync(Path.Combine(_debugPath, $"gov-{tag}.html"), await page.ContentAsync());
+            }
+            catch { /* diagnostics only */ }
+        }
+
+        /// <summary>Clicks a button/link by its Arabic label, robust to it being a button or anchor.</summary>
+        private static async Task ClickButtonAsync(IPage page, string text)
+        {
+            var byRole = page.GetByRole(AriaRole.Button, new() { Name = text });
+            if (await byRole.CountAsync() > 0)
+            {
+                await byRole.First.ClickAsync();
+                return;
+            }
+            await page.GetByText(text, new() { Exact = false }).First.ClickAsync();
+        }
+
+        private async Task<bool> SafeIsOtpAsync(IPage page)
+        {
+            if (page.IsClosed) return false;
+            try { return await IsOtpChallengeAsync(page); } catch { return false; }
         }
 
         private async Task<bool> IsOtpChallengeAsync(IPage page)

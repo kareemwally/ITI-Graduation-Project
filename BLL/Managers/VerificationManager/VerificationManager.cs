@@ -184,7 +184,7 @@ namespace BLL.Managers.Verification
             verificationCase.GovCheckStatus = result.Status;
             verificationCase.GovCheckedAt = DateTime.UtcNow;
             verificationCase.GovCheckedByAdminId = adminId;
-            verificationCase.GovNotes = result.Message;
+            verificationCase.GovNotes = Truncate(result.Message, 1000);
             verificationCase.GovPayload = result.Entries.Count > 0
                 ? JsonSerializer.Serialize(result.Entries)
                 : null;
@@ -216,8 +216,8 @@ namespace BLL.Managers.Verification
             verificationCase.GovCheckStatus = request.Status;
             verificationCase.GovCheckedAt = DateTime.UtcNow;
             verificationCase.GovCheckedByAdminId = adminId;
-            verificationCase.GovReference = request.Reference;
-            verificationCase.GovNotes = request.Notes;
+            verificationCase.GovReference = Truncate(request.Reference, 100);
+            verificationCase.GovNotes = Truncate(request.Notes, 1000);
             caseRepo.Update(verificationCase);
             await _uow.SaveChangesAsync();
 
@@ -517,6 +517,9 @@ Rules:
             ModelVersion = e.ModelVersion,
             CreatedAt = e.CreatedAt
         };
+
+        private static string? Truncate(string? value, int max) =>
+            string.IsNullOrEmpty(value) || value.Length <= max ? value : value[..max];
 
         private static VerificationCaseDto ToCaseDto(VerificationCase c, string? factoryVerificationStatus) => new()
         {
