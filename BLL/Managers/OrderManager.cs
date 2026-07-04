@@ -25,7 +25,8 @@ namespace BLL.Managers
         {
             // Only admin-approved factories may trade — the buyer must be Verified to place an
             // order (the seller was already gated when the listing was created).
-            var buyer = await _uow.Repository<Factory>().GetByIdAsync(dto.BuyerFactoryId);
+            var buyer = await _uow.Repository<Factory>().Query()
+                .FirstOrDefaultAsync(f => f.UserId == dto.BuyerId);
             if (buyer is null || buyer.VerificationStatus != VerificationStatus.Verified)
                 throw new FactoryNotVerifiedException();
 

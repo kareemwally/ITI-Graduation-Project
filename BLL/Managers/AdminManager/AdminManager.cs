@@ -449,11 +449,11 @@ namespace BLL.Managers.AdminManager
         {
             return status switch
             {
-                OrderStatus.PendingPayment => "قيد التجهيز", // لسه الدفع متمش
-                OrderStatus.BuyerPaid => "قيد الشحن",      // المشتري دفع والبضاعة بتتحرك
-                OrderStatus.PayoutSent => "تم التسليم",     // الفلوس راحت للبائع والبضاعة وصلت
-                OrderStatus.Completed => "تم التسليم",      // الصفقة انتهت بالكامل بنجاح
-                OrderStatus.Cancelled => "ملغي",           // الصفقة اتكنسلت
+                OrderStatus.PaymentPending => "قيد التجهيز",
+                OrderStatus.BuyerPaid => "قيد الشحن",
+                OrderStatus.PayoutSent => "تم التسليم",
+                OrderStatus.Completed => "تم التسليم",
+                OrderStatus.Cancelled => "ملغي",
                 _ => "غير محدد"
             };
         }
@@ -462,11 +462,11 @@ namespace BLL.Managers.AdminManager
         {
             return status switch
             {
-                OrderStatus.PendingPayment => "معلق",      // لسه مفيش فلوس دخلت الضمان
-                OrderStatus.BuyerPaid => "محتجز",        // الفلوس جوه حساب الضمان حالياً
-                OrderStatus.PayoutSent => "تم الإفراج",    // المحفظة حولت الفلوس للبائع
-                OrderStatus.Completed => "تم الإفراج",     // الفلوس وصلت للبائع وخلاص
-                OrderStatus.Cancelled => "مسترد",         // الفلوس رجعت للمشتري تاني
+                OrderStatus.PaymentPending => "معلق",
+                OrderStatus.BuyerPaid => "محتجز",
+                OrderStatus.PayoutSent => "تم الإفراج",
+                OrderStatus.Completed => "تم الإفراج",
+                OrderStatus.Cancelled => "مسترد",
                 _ => "محتجز"
             };
         }
@@ -510,7 +510,7 @@ namespace BLL.Managers.AdminManager
                     SellerName = l.Factory.LegalName,
                     CategoryName = l.Category != null ? l.Category.Name : "غير محدد",
                     QuantityText = $"{l.Quantity} {l.MeasureUnit}",
-                    PriceText = $"{l.Price:N0} ج.م"
+                    PriceText = $"{l.MinPrice:N0} ج.م"
                 })
                 .ToListAsync();
 
@@ -677,7 +677,7 @@ namespace BLL.Managers.AdminManager
 
             // حسابات الـ KPIs
             var totalRevenue = allOrders.Sum(o => o.AgreedTotalPrice);
-            var activeContracts = allOrders.Count(o => o.Status == OrderStatus.BuyerPaid || o.Status == OrderStatus.PendingPayment);
+            var activeContracts = allOrders.Count(o => o.Status == OrderStatus.BuyerPaid || o.Status == OrderStatus.PaymentPending);
             var activeUsers = await _context.Users.CountAsync(u => !u.IsDeleted && !u.IsSuspended);
             var totalTransactions = await _context.Transactions.CountAsync();
 

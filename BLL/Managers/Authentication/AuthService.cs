@@ -1,5 +1,7 @@
-﻿using BLL.DTOs.Authentication;
+﻿using BLL.AI;
+using BLL.DTOs.Authentication;
 using BLL.DTOs.Common;
+using Microsoft.AspNetCore.Http;
 using BLL.Managers.Authentication;
 using BLL.Managers.CloudinaryManager;
 using BLL.Managers.EmailService;

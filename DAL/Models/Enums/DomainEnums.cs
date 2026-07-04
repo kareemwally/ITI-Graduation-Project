@@ -98,7 +98,9 @@
         Completed = 3,        // مكتمل
         Cancelled = 4,        // ملغي
         ContractReview = 5,   // العقد قيد مراجعة المورد
-        PaymentPending = 6    // في انتظار دفع العربون من المشتري
+        PaymentPending = 6,   // في انتظار دفع العربون من المشتري
+        BuyerPaid = 7,        // المشتري دفع العربون والمبلغ في الضمان
+        PayoutSent = 8        // تم تحرير المبلغ للبائع بعد التأكيد
     }
 
     /// <summary>Which party proposed a modification during negotiation.</summary>
