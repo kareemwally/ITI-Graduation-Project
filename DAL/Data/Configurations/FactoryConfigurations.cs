@@ -74,6 +74,11 @@ namespace DAL.Data.Configurations
             builder.Property(v => v.Notes);
             builder.Property(v => v.CreatedAt).IsRequired();
 
+            builder.Property(v => v.GovCheckStatus)
+                   .HasConversion<string>().HasMaxLength(20).IsRequired();
+            builder.Property(v => v.GovReference).HasMaxLength(100);
+            builder.Property(v => v.GovNotes).HasMaxLength(1000);
+
             builder.HasIndex(v => new { v.FactoryId, v.CreatedAt });
 
             builder.HasOne(v => v.Factory)

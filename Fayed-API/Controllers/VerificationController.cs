@@ -1,5 +1,6 @@
 using BLL.DTOs.Common;
 using BLL.DTOs.Verification;
+using BLL.Government;
 using BLL.Managers.Verification;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -54,6 +55,47 @@ namespace Fayed_API.Controllers
             return StatusCode(response.StatusCode, response);
         }
 
+        // ── Government registry check (استعلام عن سجل تجاري) ───────────────────────────────────
+
+        // Run the configured government verifier (Playwright against digital.gov.eg, or the stub)
+        // with the case's declared registry/tax numbers and store the outcome on the case.
+        [HttpPost("cases/{caseId:int}/government-check/auto")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> RunGovernmentCheck(int caseId, CancellationToken cancellationToken)
+        {
+            if (!TryGetUserId(out var adminId))
+                return Unauthorized(BaseResponse.Failure("Invalid token.", statusCode: 401));
+
+            var response = await _verificationManager.RunGovernmentCheckAsync(caseId, adminId, cancellationToken);
+            return StatusCode(response.StatusCode, response);
+        }
+
+        // Record a government inquiry the admin performed manually on the portal.
+        [HttpPost("cases/{caseId:int}/government-check")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> RecordGovernmentCheck(int caseId, [FromBody] GovCheckRequest request)
+        {
+            if (!TryGetUserId(out var adminId))
+                return Unauthorized(BaseResponse.Failure("Invalid token.", statusCode: 401));
+
+            var response = await _verificationManager.RecordGovernmentCheckAsync(caseId, adminId, request);
+            return StatusCode(response.StatusCode, response);
+        }
+
+        // Capture a fresh government-portal session: opens a HEADED browser on this machine and
+        // waits for the admin to log in (with OTP), then persists the session cookies for the
+        // headless verifier. Only meaningful when the API runs on the admin's own machine.
+        [HttpPost("government/session/refresh")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> RefreshGovernmentSession(
+            [FromServices] PlaywrightGovernmentVerifier playwrightVerifier, CancellationToken cancellationToken)
+        {
+            var result = await playwrightVerifier.CaptureSessionAsync(cancellationToken);
+            return result.Status == DAL.Models.Enums.GovCheckStatus.Failed
+                ? StatusCode(502, BaseResponse.Failure(result.Message, statusCode: 502))
+                : Ok(BaseResponse.Success(result.Message));
+        }
+
         // Re-run an AI KYB analysis over a factory's stored documents.
         // (The documents themselves are listed via GET /api/documents/factories/{factoryId}.)
         [HttpPost("factories/{factoryId:int}/ai-run")]
@@ -82,5 +124,8 @@ namespace Fayed_API.Controllers
                 caseId, reviewerId, request.Decision, request.Notes);
             return StatusCode(response.StatusCode, response);
         }
+
+        private bool TryGetUserId(out int userId) =>
+            int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && userId > 0;
     }
 }

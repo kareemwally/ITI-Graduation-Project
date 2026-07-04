@@ -1066,6 +1066,28 @@ namespace DAL.Migrations
                     b.Property<int>("FactoryId")
                         .HasColumnType("int");
 
+                    b.Property<string>("GovCheckStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("GovCheckedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("GovCheckedByAdminId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GovNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("GovPayload")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("GovReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 

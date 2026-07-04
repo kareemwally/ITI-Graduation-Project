@@ -97,6 +97,21 @@ Single-responsibility split: **verification endpoints only verify** (steps 1–6
 Creating a listing (sell) or placing an order (buy) throws 403 FactoryNotVerified unless the
 factory's VerificationStatus is Verified.
 
+── Government registry check (استعلام عن سجل تجاري) ────────────────────────────────────────
+Pluggable port IGovernmentRegistryVerifier, selected via Gov:Verifier:
+  - Stub (default)   → confirms numbers listed in Gov:KnownRegistryNumbers/KnownTaxNumbers —
+                       lets demos run the full flow without the portal.
+  - Playwright       → drives the real digital.gov.eg wizard headlessly with a captured citizen
+                       session (no credentials stored — an admin logs in once WITH OTP via
+                       POST /api/verification/government/session/refresh, which opens a headed
+                       browser and persists the cookies). Prefers the tax-number search, scrapes
+                       the step-2 results, and never reaches the payment step. Dev-machine only.
+Admin endpoints:
+  POST /api/verification/cases/{id}/government-check/auto   → run the configured verifier
+  POST /api/verification/cases/{id}/government-check        → record a manual portal inquiry
+Outcome lands on the case (GovCheckStatus Confirmed/NotFound/Mismatch/Failed + payload/notes),
+shows in the review queue, and is included in the decision's audit payload.
+
 ── Document-history (renewal) gate ─────────────────────────────────────────────────────────
 The model extracts registryRenewalDate / registryExpiryDate / taxCardExpiryDate (ISO,
 Arabic-Indic digits converted); whether that history is acceptable is decided in code
