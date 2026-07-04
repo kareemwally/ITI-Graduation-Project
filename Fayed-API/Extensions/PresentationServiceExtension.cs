@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
+using Microsoft.OpenApi.Models;
 using System.Reflection;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -90,9 +90,16 @@ namespace Fayed_API.Extensions
                     Description = "أدخل التوكن الخاص بك بالصيغة: Bearer {token}"
                 });
 
-                c.AddSecurityRequirement((document) => new OpenApiSecurityRequirement
+                c.AddSecurityRequirement(new OpenApiSecurityRequirement
                 {
-                    [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+                    { new OpenApiSecurityScheme
+                      {
+                          Reference = new OpenApiReference
+                          {
+                              Type = ReferenceType.SecurityScheme,
+                              Id = "Bearer"
+                          }
+                      }, Array.Empty<string>() }
                 });
             });
 
