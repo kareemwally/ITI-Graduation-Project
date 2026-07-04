@@ -1183,7 +1183,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"orderId\": {{orderId}},\n  \"title\": \"تأخير في التسليم\",\n  \"description\": \"تم الاتفاق على التسليم يوم 15 أغسطس ولم يتم التسليم حتى الآن مع عدم وجود تواصل من المورد\"\n}"
+              "raw": "{\n  \"orderId\": {{orderId}},\n  \"reason\": \"Delay\",\n  \"title\": \"تأخير في التسليم\",\n  \"description\": \"تم الاتفاق على التسليم يوم 15 أغسطس ولم يتم التسليم حتى الآن مع عدم وجود تواصل من المورد\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/disputes",
@@ -1466,11 +1466,11 @@
               { "key": "Authorization", "value": "Bearer {{token}}" }
             ],
             "url": {
-              "raw": "{{base_url}}/api/admin/disputes?status=Open",
+              "raw": "{{base_url}}/api/admin/disputes?status=Opened",
               "host": ["{{base_url}}"],
               "path": ["api", "admin", "disputes"],
               "query": [
-                { "key": "status", "value": "Open" }
+                { "key": "status", "value": "Opened" }
               ]
             },
             "description": "قائمة النزاعات مع فلترة حسب الحالة (Open | UnderReview | Resolved)."
