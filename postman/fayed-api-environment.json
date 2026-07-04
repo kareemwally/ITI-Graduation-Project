@@ -1,0 +1,55 @@
+{
+  "name": "Fayed API (Local Development)",
+  "values": [
+    {
+      "key": "base_url",
+      "value": "https://localhost:7282",
+      "type": "default"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "factoryId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "listingId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "chatId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "disputeId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "caseId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "categoryId",
+      "value": "",
+      "type": "default"
+    }
+  ]
+}
