@@ -18,8 +18,10 @@ namespace DAL.Models
         // Navigation Properties
         public Factory? Factory { get; set; }
         public Wallet? Wallet { get; set; }
+        // for admin punish 
+        public bool IsSuspended { get; set; } = false;
 
-        
+
         public ICollection<SavedListing> SavedListings { get; set; } = new List<SavedListing>();
         public ICollection<Notification> Notifications { get; set; } = new List<Notification>();
         public ICollection<AISearchLog> AISearchLogs { get; set; } = new List<AISearchLog>();
@@ -31,5 +33,9 @@ namespace DAL.Models
         public ICollection<Message> SentMessages { get; set; } = new List<Message>();
         public ICollection<Order> BuyerOrders { get; set; } = new List<Order>();
         public ICollection<Order> SellerOrders { get; set; } = new List<Order>();
+
+
+
+
     }
 }

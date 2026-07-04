@@ -60,7 +60,9 @@ namespace DAL.Models.Enums
     public enum ListingStatus
     {
         Draft,
-        Published,
+        PendingApproval, // الإعلان في انتظار موافقة الأدمن (دي اللي هنجيبها في الشاشة)
+        Published,       // الإعلان اتقبل وظهر
+        Rejected,        // الإعلان اترفض
         Sold,
         Expired
     }

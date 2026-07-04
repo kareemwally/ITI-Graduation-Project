@@ -35,7 +35,6 @@ namespace DAL.Models
         public DateTime? DeletedAt { get; set; }
     }
 
-    // الـ Enum بتاع حالات العرض (ممكن تحطه في ملف Enums منفصل لو متعودين على كده)
   
 
 }
