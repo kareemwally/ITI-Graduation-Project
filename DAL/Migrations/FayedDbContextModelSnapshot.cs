@@ -923,11 +923,7 @@ namespace DAL.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("BuyerId")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("BuyerId1")
+                    b.Property<int>("BuyerId")
                         .HasColumnType("int");
 
                     b.Property<string>("BuyerMessage")
@@ -956,7 +952,7 @@ namespace DAL.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BuyerId1");
+                    b.HasIndex("BuyerId");
 
                     b.HasIndex("ListingId");
 
@@ -1086,6 +1082,9 @@ namespace DAL.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSuspended")
                         .HasColumnType("bit");
 
                     b.Property<bool>("LockoutEnabled")
@@ -1591,7 +1590,7 @@ namespace DAL.Migrations
                 {
                     b.HasOne("DAL.Models.User", "Buyer")
                         .WithMany()
-                        .HasForeignKey("BuyerId1")
+                        .HasForeignKey("BuyerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
