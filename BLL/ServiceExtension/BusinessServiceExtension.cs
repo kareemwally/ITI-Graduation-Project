@@ -9,6 +9,8 @@ using BLL.Managers.Documents;
 using BLL.Managers.EmailService;
 using BLL.Managers.UsersDashboard;
 using BLL.Managers.Verification;
+using BLL.Government;
+using BLL.Validators;
 using BLL.Validators.Listings;
 using DAL.ServiceExtension;
 using FluentValidation;
@@ -64,6 +66,13 @@ namespace BLL.ServiceExtension
             services.AddScoped<IVerificationManager, VerificationManager>();
             services.AddScoped<IDocumentManager, DocumentManager>();
 
+            // Government registry check — implementation picked via "Gov:Verifier"
+            // (Stub for demos/tests, Playwright for real portal checks on a dev machine).
+            services.AddScoped<PlaywrightGovernmentVerifier>(); // always resolvable for session capture
+            services.AddScoped<IGovernmentRegistryVerifier>(sp =>
+                string.Equals(configuration["Gov:Verifier"], "Playwright", StringComparison.OrdinalIgnoreCase)
+                    ? sp.GetRequiredService<PlaywrightGovernmentVerifier>()
+                    : new StubGovernmentVerifier(configuration));
             // Payment service — switch between Simulated and Paymob here
             var usePaymob = configuration.GetValue<bool>("PaymobSettings:UsePaymob");
             if (usePaymob)

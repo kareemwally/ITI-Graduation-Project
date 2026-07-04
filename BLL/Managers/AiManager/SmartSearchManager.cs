@@ -5,6 +5,7 @@ using BLL.DTOs.Listings;
 using BLL.ServiceExtension;
 using DAL.Models;
 using DAL.UnitOfWork;
+using Microsoft.Extensions.Configuration;
 
 namespace BLL.Managers.AiManager
 {
@@ -14,17 +15,22 @@ namespace BLL.Managers.AiManager
         private readonly IListingManager _listingManager;
         private readonly IAiProviderResolver _providerResolver;
         private readonly IUnitOfWork _uow;
+        private readonly string? _searchModel;
 
         public SmartSearchManager(
             IAiSearchService aiSearchService,
             IListingManager listingManager,
             IAiProviderResolver providerResolver,
-            IUnitOfWork uow)
+            IUnitOfWork uow,
+            IConfiguration configuration)
         {
             _aiSearchService = aiSearchService;
             _listingManager = listingManager;
             _providerResolver = providerResolver;
             _uow = uow;
+            // Search calls override the provider default with Ai:SearchModel (see AiSearchService);
+            // log the model that actually ran, not the default.
+            _searchModel = configuration["Ai:SearchModel"];
         }
 
         public async Task<PagedResult<ListingDto>> SmartSearchAsync(string query, int? userId)
@@ -55,7 +61,9 @@ namespace BLL.Managers.AiManager
                     ExtractedFilters = JsonSerializer.Serialize(filters),
                     ResultsCount = results.TotalCount,
                     TopListingIds = JsonSerializer.Serialize(topListingIds),
-                    ModelVersion = _providerResolver.GetActiveProvider().ModelVersion,
+                    ModelVersion = string.IsNullOrWhiteSpace(_searchModel)
+                        ? _providerResolver.GetActiveProvider().ModelVersion
+                        : _searchModel,
                     CreatedAt = DateTime.UtcNow
                 };
 

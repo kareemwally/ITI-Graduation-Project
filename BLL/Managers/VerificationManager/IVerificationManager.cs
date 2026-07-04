@@ -31,6 +31,20 @@ namespace BLL.Managers.Verification
         Task<IReadOnlyList<VerificationCaseDto>> ListCasesAsync(string? status = null);
 
         /// <summary>
+        /// Admin: runs the configured government registry verifier (استعلام عن سجل تجاري) with the
+        /// case's declared registry/tax numbers and stores the outcome on the case.
+        /// </summary>
+        Task<BaseResponse<VerificationCaseDto>> RunGovernmentCheckAsync(
+            int verificationCaseId, int adminId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Admin: records the outcome of a government registry inquiry performed manually on
+        /// digital.gov.eg (status + optional receipt reference and notes).
+        /// </summary>
+        Task<BaseResponse<VerificationCaseDto>> RecordGovernmentCheckAsync(
+            int verificationCaseId, int adminId, GovCheckRequest request);
+
+        /// <summary>
         /// Records a human officer's final decision: closes the case, sets the factory's
         /// verification status (Verified factories may trade), and writes an audit log entry.
         /// The documents themselves were already stored by the registration flow.

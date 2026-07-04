@@ -31,6 +31,22 @@
         Reject
     }
 
+    /// <summary>
+    /// Outcome of the government commercial-registry check (استعلام عن سجل تجاري) for a case.
+    /// </summary>
+    public enum GovCheckStatus
+    {
+        NotChecked,
+        /// <summary>The registry exists on the government portal and matches the applicant.</summary>
+        Confirmed,
+        /// <summary>The portal returned no registry for the given numbers.</summary>
+        NotFound,
+        /// <summary>The registry exists but its data conflicts with the applicant's claims.</summary>
+        Mismatch,
+        /// <summary>The check could not be completed (portal error / expired session).</summary>
+        Failed
+    }
+
     /// <summary>Physical condition of the listed material.</summary>
     public enum MaterialCondition
     {

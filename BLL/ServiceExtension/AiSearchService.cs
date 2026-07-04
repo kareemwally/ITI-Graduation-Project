@@ -2,6 +2,7 @@ using System.Text.Json;
 using BLL.AI;
 using BLL.AI.Abstractions;
 using BLL.DTOs.Listings;
+using Microsoft.Extensions.Configuration;
 
 namespace BLL.ServiceExtension
 {
@@ -13,10 +14,14 @@ namespace BLL.ServiceExtension
     public class AiSearchService : IAiSearchService
     {
         private readonly IAiProviderResolver _providerResolver;
+        private readonly string? _searchModel;
 
-        public AiSearchService(IAiProviderResolver providerResolver)
+        public AiSearchService(IAiProviderResolver providerResolver, IConfiguration configuration)
         {
             _providerResolver = providerResolver;
+            // Search runs often and needs no vision quality — a cheaper model than the
+            // verification default keeps the gateway budget for KYB extraction.
+            _searchModel = configuration["Ai:SearchModel"];
         }
 
         public async Task<ListingSearchParametersDto> ParseSearchQueryAsync(string userQuery)
@@ -52,7 +57,8 @@ Return ONLY the JSON object.";
                     SystemPrompt = systemPrompt,
                     UserPrompt = $"User Request: {userQuery}",
                     ExpectJson = true,
-                    MaxOutputTokens = 512
+                    MaxOutputTokens = 512,
+                    ModelOverride = _searchModel
                 });
 
                 searchParams = JsonSerializer.Deserialize<ListingSearchParametersDto>(

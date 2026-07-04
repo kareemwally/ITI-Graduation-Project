@@ -63,28 +63,57 @@ namespace BLL.AI.Providers
                 message = new { role = "user", content = request.UserPrompt };
             }
 
-            var body = new
+            var body = new Dictionary<string, object?>
             {
-                model_id = model,
-                messages = new[] { message },
-                system_prompt = request.SystemPrompt,
-                max_tokens = request.MaxOutputTokens
+                ["model_id"] = model,
+                ["messages"] = new[] { message },
+                ["system_prompt"] = request.SystemPrompt,
+                ["max_tokens"] = request.MaxOutputTokens
             };
+
+            // Claude 4.5+ deprecated temperature and only accepts the default (1). The gateway
+            // injects its own default when the field is omitted, which Bedrock rejects for these
+            // models — so send an explicit 1 for Anthropic and let other models keep the gateway
+            // default.
+            if (model.StartsWith("anthropic.", StringComparison.OrdinalIgnoreCase))
+                body["temperature"] = 1;
 
             var json = JsonSerializer.Serialize(body);
-            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}{path}")
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            };
-            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-            httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
             var client = _httpClientFactory.CreateClient();
-            using var response = await client.SendAsync(httpRequest, cancellationToken);
-            var responseString = await response.Content.ReadAsStringAsync(cancellationToken);
 
-            if (!response.IsSuccessStatusCode)
-                throw new HttpRequestException($"ITI gateway request failed ({(int)response.StatusCode}): {responseString}");
+            // The gateway drops connections intermittently; retry transient failures (network
+            // errors and 5xx) with a short backoff. 4xx (auth, validation, budget) never retries.
+            const int maxAttempts = 3;
+            string responseString = string.Empty;
+            for (var attempt = 1; ; attempt++)
+            {
+                using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}{path}")
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+                httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+                httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+                try
+                {
+                    using var response = await client.SendAsync(httpRequest, cancellationToken);
+                    responseString = await response.Content.ReadAsStringAsync(cancellationToken);
+
+                    if (response.IsSuccessStatusCode)
+                        break;
+
+                    var transient = (int)response.StatusCode >= 500;
+                    if (!transient || attempt == maxAttempts)
+                        throw new HttpRequestException(
+                            $"ITI gateway request failed ({(int)response.StatusCode}): {responseString}");
+                }
+                catch (HttpRequestException) when (attempt < maxAttempts)
+                {
+                    // fall through to retry
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), cancellationToken);
+            }
 
             using var document = JsonDocument.Parse(responseString);
             if (document.RootElement.TryGetProperty("output_text", out var output))

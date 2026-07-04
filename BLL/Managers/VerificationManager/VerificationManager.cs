@@ -4,6 +4,7 @@ using BLL.AI;
 using BLL.AI.Abstractions;
 using BLL.DTOs.Common;
 using BLL.DTOs.Verification;
+using BLL.Government;
 using DAL.Models;
 using DAL.Models.Enums;
 using DAL.UnitOfWork;
@@ -18,15 +19,18 @@ namespace BLL.Managers.Verification
         private readonly IUnitOfWork _uow;
         private readonly IAiProviderResolver _providerResolver;
         private readonly IDocumentContentFetcher _documentFetcher;
+        private readonly IGovernmentRegistryVerifier _governmentVerifier;
 
         public VerificationManager(
             IUnitOfWork uow,
             IAiProviderResolver providerResolver,
-            IDocumentContentFetcher documentFetcher)
+            IDocumentContentFetcher documentFetcher,
+            IGovernmentRegistryVerifier governmentVerifier)
         {
             _uow = uow;
             _providerResolver = providerResolver;
             _documentFetcher = documentFetcher;
+            _governmentVerifier = governmentVerifier;
         }
 
         // ── Pre-registration: extract straight from the upload, store nothing ──────────────────
@@ -71,6 +75,7 @@ namespace BLL.Managers.Verification
                 ConfidenceScore = analysis.ConfidenceScore,
                 Mismatches = analysis.Mismatches,
                 Recommendation = analysis.Recommendation.ToString().ToLowerInvariant(),
+                ValidityIssues = analysis.ValidityIssues,
                 ModelVersion = outcome.ModelVersion,
                 Files = files.Select(f => new AnalyzedFileDto
                 {
@@ -80,7 +85,11 @@ namespace BLL.Managers.Verification
                 }).ToList()
             };
 
-            return BaseResponse<KybExtractionResultDto>.Success(dto, "KYB documents analyzed.");
+            var message = analysis.ValidityIssues.Count > 0
+                ? "KYB documents are not acceptable: the document history is outdated."
+                : "KYB documents analyzed.";
+
+            return BaseResponse<KybExtractionResultDto>.Success(dto, message);
         }
 
         // ── Admin: re-run AI over a factory's permanently stored documents ─────────────────────
@@ -156,6 +165,68 @@ namespace BLL.Managers.Verification
                 .ToList();
         }
 
+        // ── Admin: government registry check (استعلام عن سجل تجاري) ────────────────────────────
+        public async Task<BaseResponse<VerificationCaseDto>> RunGovernmentCheckAsync(
+            int verificationCaseId, int adminId, CancellationToken cancellationToken = default)
+        {
+            var caseRepo = _uow.Repository<VerificationCase>();
+            var verificationCase = await caseRepo.GetByIdAsync(verificationCaseId);
+            if (verificationCase is null)
+                return BaseResponse<VerificationCaseDto>.Failure("Verification case not found.", statusCode: 404);
+
+            var factory = await _uow.Repository<Factory>().GetByIdAsync(verificationCase.FactoryId);
+            if (factory is null)
+                return BaseResponse<VerificationCaseDto>.Failure("Factory not found.", statusCode: 404);
+
+            var result = await _governmentVerifier.VerifyAsync(
+                factory.CommercialRegistryNo, factory.TaxCardNo, cancellationToken);
+
+            verificationCase.GovCheckStatus = result.Status;
+            verificationCase.GovCheckedAt = DateTime.UtcNow;
+            verificationCase.GovCheckedByAdminId = adminId;
+            verificationCase.GovNotes = Truncate(result.Message, 1000);
+            verificationCase.GovPayload = result.Entries.Count > 0
+                ? JsonSerializer.Serialize(result.Entries)
+                : null;
+            caseRepo.Update(verificationCase);
+            await _uow.SaveChangesAsync();
+
+            var statusCode = result.Status == GovCheckStatus.Failed ? 502 : 200;
+            return statusCode == 200
+                ? BaseResponse<VerificationCaseDto>.Success(
+                    ToCaseDto(verificationCase, factory.VerificationStatus.ToString().ToLowerInvariant()),
+                    $"Government check completed: {result.Status}. {result.Message}")
+                : BaseResponse<VerificationCaseDto>.Failure(result.Message, statusCode: 502);
+        }
+
+        public async Task<BaseResponse<VerificationCaseDto>> RecordGovernmentCheckAsync(
+            int verificationCaseId, int adminId, GovCheckRequest request)
+        {
+            if (request.Status is GovCheckStatus.NotChecked or GovCheckStatus.Failed)
+                return BaseResponse<VerificationCaseDto>.Failure(
+                    "A manual record must be Confirmed, NotFound or Mismatch.", statusCode: 400);
+
+            var caseRepo = _uow.Repository<VerificationCase>();
+            var verificationCase = await caseRepo.GetByIdAsync(verificationCaseId);
+            if (verificationCase is null)
+                return BaseResponse<VerificationCaseDto>.Failure("Verification case not found.", statusCode: 404);
+
+            var factory = await _uow.Repository<Factory>().GetByIdAsync(verificationCase.FactoryId);
+
+            verificationCase.GovCheckStatus = request.Status;
+            verificationCase.GovCheckedAt = DateTime.UtcNow;
+            verificationCase.GovCheckedByAdminId = adminId;
+            verificationCase.GovReference = Truncate(request.Reference, 100);
+            verificationCase.GovNotes = Truncate(request.Notes, 1000);
+            caseRepo.Update(verificationCase);
+            await _uow.SaveChangesAsync();
+
+            return BaseResponse<VerificationCaseDto>.Success(
+                ToCaseDto(verificationCase,
+                    factory?.VerificationStatus.ToString().ToLowerInvariant() ?? string.Empty),
+                "Government check recorded.");
+        }
+
         // ── Admin: final decision — approves (or rejects) the factory ──────────────────────────
         public async Task<BaseResponse<VerificationCaseDto>> DecideCaseAsync(
             int verificationCaseId, int reviewerId, VerificationDecision decision, string? notes)
@@ -199,6 +270,7 @@ namespace BLL.Managers.Verification
                     verificationCaseId,
                     decision = decision.ToString(),
                     notes,
+                    governmentCheck = verificationCase.GovCheckStatus.ToString(),
                     factoryVerificationStatus = factory.VerificationStatus.ToString()
                 }),
                 CreatedAt = DateTime.UtcNow
@@ -237,7 +309,20 @@ namespace BLL.Managers.Verification
                     MaxOutputTokens = 1500
                 }, cancellationToken);
 
-                return new ModelOutcome { Analysis = ParseAnalysis(raw), ModelVersion = provider.ModelVersion };
+                var analysis = ParseAnalysis(raw);
+
+                // Deterministic document-history gate: the model only extracted the dates; whether
+                // the renewal history predates the verification date is decided here, in code.
+                var today = DateTime.UtcNow.Date;
+                var validityIssues = KybValidity.Evaluate(analysis.ExtractedFields, today);
+                if (validityIssues.Count > 0)
+                {
+                    analysis.Recommendation = AIRecommendation.Reject;
+                    analysis.Mismatches = KybValidity.MergeIntoMismatches(analysis.Mismatches, validityIssues, today);
+                    analysis.ValidityIssues = validityIssues.Select(i => i.Reason).ToList();
+                }
+
+                return new ModelOutcome { Analysis = analysis, ModelVersion = provider.ModelVersion };
             }
             catch (Exception ex)
             {
@@ -323,7 +408,10 @@ Return EXCLUSIVELY a single raw JSON object (no markdown, no prose) with this ex
     ""ownerName"": null,
     ""nationalId"": null,
     ""establishmentDate"": null,
-    ""capital"": null
+    ""capital"": null,
+    ""registryRenewalDate"": null,
+    ""registryExpiryDate"": null,
+    ""taxCardExpiryDate"": null
   },
   ""confidenceScore"": 0.0,
   ""mismatches"": [ { ""field"": "".."", ""declared"": "".."", ""found"": "".."" } ],
@@ -332,7 +420,8 @@ Return EXCLUSIVELY a single raw JSON object (no markdown, no prose) with this ex
 
 Where each field typically appears:
 - legalName, commercialRegistryNo, address, governorate, sector, establishmentDate, capital -> commercial registry.
-- taxCardNo (and a second copy of legalName / address / sector) -> tax card.
+- registryRenewalDate is the commercial registry's most recent renewal date (تاريخ التجديد); registryExpiryDate is its validity end (ساري حتى) -> commercial registry.
+- taxCardNo (and a second copy of legalName / address / sector) -> tax card. taxCardExpiryDate is the tax card's validity end date.
 - ownerName, nationalId -> national ID document.
 - the owner selfie carries no text; use it only to judge authenticity, not field extraction.
 
@@ -340,6 +429,7 @@ Rules:
 - confidenceScore is a number between 0 and 1: your overall confidence that the documents are authentic and consistent with the declared data.
 - recommendation must be one of: approve, review, reject.
 - Extract each value in its original language exactly as printed (Arabic or English). Do not translate.
+- EXCEPTION — dates: registryRenewalDate, registryExpiryDate, taxCardExpiryDate and establishmentDate must be ISO format yyyy-MM-dd, converting Arabic-Indic digits (e.g. ٢٠٢٧/٠٨/٢٧ -> 2027-08-27). Set them to null when not printed. Do NOT judge whether a date is expired — extraction only.
 - governorate is the Egyptian governorate implied by the address (e.g. ""Cairo"" / ""القاهرة"").
 - If a field cannot be read in any document, set it to null.
 - Add one mismatch entry for every declared value that conflicts with what you found (compare legalName, commercialRegistryNo, taxCardNo, address, sector, ownerName, nationalId). NEVER report a field whose declared value is (not provided) — omit it entirely. Return an empty array when everything matches.
@@ -428,6 +518,9 @@ Rules:
             CreatedAt = e.CreatedAt
         };
 
+        private static string? Truncate(string? value, int max) =>
+            string.IsNullOrEmpty(value) || value.Length <= max ? value : value[..max];
+
         private static VerificationCaseDto ToCaseDto(VerificationCase c, string? factoryVerificationStatus) => new()
         {
             Id = c.Id,
@@ -438,7 +531,13 @@ Rules:
             Notes = c.Notes,
             CreatedAt = c.CreatedAt,
             DecidedAt = c.DecidedAt,
-            FactoryVerificationStatus = factoryVerificationStatus ?? string.Empty
+            FactoryVerificationStatus = factoryVerificationStatus ?? string.Empty,
+            GovCheckStatus = c.GovCheckStatus.ToString(),
+            GovCheckedAt = c.GovCheckedAt,
+            GovCheckedByAdminId = c.GovCheckedByAdminId,
+            GovReference = c.GovReference,
+            GovPayload = c.GovPayload,
+            GovNotes = c.GovNotes
         };
 
         private sealed class ModelOutcome
@@ -454,6 +553,9 @@ Rules:
             public decimal ConfidenceScore { get; set; }
             public string? Mismatches { get; set; }
             public AIRecommendation Recommendation { get; set; }
+
+            /// <summary>Human-readable reasons the document history was rejected (empty when fine).</summary>
+            public List<string> ValidityIssues { get; set; } = new();
         }
     }
 }
