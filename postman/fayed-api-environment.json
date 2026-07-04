@@ -3,7 +3,7 @@
   "values": [
     {
       "key": "base_url",
-      "value": "https://localhost:7000",
+      "value": "https://localhost:7282",
       "type": "default"
     },
     {

@@ -18,7 +18,7 @@
 - In the top-right dropdown, select **Fayed API (Local Development)**
 
 ### 3. Configure Base URL
-- The default `base_url` is `https://localhost:7000`
+- The default `base_url` is `https://localhost:7282`
 - Change it in the environment if your API runs on a different port/URL
 
 ### 4. Authentication Flow
