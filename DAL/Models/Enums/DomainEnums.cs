@@ -1,4 +1,4 @@
-namespace DAL.Models.Enums
+﻿namespace DAL.Models.Enums
 {
     /// <summary>Verification state shared by Users and Factories (KYB).</summary>
     public enum VerificationStatus
@@ -76,7 +76,9 @@ namespace DAL.Models.Enums
     public enum ListingStatus
     {
         Draft,
-        Published,
+        PendingApproval, // الإعلان في انتظار موافقة الأدمن (دي اللي هنجيبها في الشاشة)
+        Published,       // الإعلان اتقبل وظهر
+        Rejected,        // الإعلان اترفض
         Sold,
         Expired
     }
@@ -107,11 +109,14 @@ namespace DAL.Models.Enums
     /// <summary>Lifecycle of a confirmed order.</summary>
     public enum OrderStatus
     {
-        PendingPayment,
-        BuyerPaid,
-        PayoutSent,
-        Completed,
-        Cancelled
+        Pending = 1,         // عرض شراء معلق
+        InProgress = 2,      // قيد التشغيل (بعد قبول العرض أو استلام الدفع)
+        Completed = 3,        // مكتمل
+        Cancelled = 4,        // ملغي
+        ContractReview = 5,   // العقد قيد مراجعة المورد
+        PaymentPending = 6,   // في انتظار دفع العربون من المشتري
+        BuyerPaid = 7,        // المشتري دفع العربون والمبلغ في الضمان
+        PayoutSent = 8        // تم تحرير المبلغ للبائع بعد التأكيد
     }
 
     /// <summary>Which party proposed a modification during negotiation.</summary>
@@ -139,5 +144,29 @@ namespace DAL.Models.Enums
         Completed,
         Failed,
         Reversed
+    }
+    public enum DisputeStatus
+    {
+        Opened,
+        UnderReview,
+        Resolved,
+        Cancelled
+    }
+
+    public enum DisputeReason
+    {
+        QualityIssue,
+        Delay,
+        NonPayment,
+        WrongQuantity,
+        Other
+    }
+
+    public enum OfferStatus
+    {
+        Pending,
+        Accepted,
+        Rejected,
+        Withdrawn
     }
 }

@@ -1,0 +1,1787 @@
+{
+  "info": {
+    "name": "Fayed API (منصة فايد)",
+    "description": "## منصة فايد - B2B Industrial Marketplace API\n\nComplete API documentation for the Fayed platform connecting Egyptian factories. Organized by business flow.\n\n### 📋 Before You Start\n1. Install dependencies: `npm install` (if applicable) or restore NuGet packages\n2. Run the API project\n3. Import this collection and the **Environment** file into Postman\n4. Select the **Fayed API (Local Development)** environment\n5. Start with **🔐 Authentication → Register Factory** or **Login**\n\n### 🔑 Token Auto-Capture\nThe **Login** and **Register** endpoints automatically save the JWT token to `{{token}}`. All protected endpoints use `{{token}}` in the Authorization header.\n\n### 👑 Admin Endpoints\nAdmin-only endpoints require logging in with an account that has the **Admin** role.\n\n### 📝 Notes\n- `{{base_url}}` defaults to `https://localhost:7000` — change in the Environment file\n- All enums are serialized as **strings** (e.g., `\"Completed\"`, `\"Approved\"`)\n- Endpoints that require `[VerifiedFactoryOnly]` need the factory to be KYB-verified",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "🔐 Authentication",
+      "description": "User registration, email confirmation, login, and password management. All endpoints are public (no auth required).",
+      "item": [
+        {
+          "name": "Register Factory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.token) {",
+                  "    pm.collectionVariables.set('token', jsonData.data.token);",
+                  "}",
+                  "if (jsonData.data && jsonData.data.userId) {",
+                  "    pm.collectionVariables.set('userId', jsonData.data.userId.toString());",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "email", "value": "factory@example.com", "type": "text" },
+                { "key": "password", "value": "P@ssw0rd!", "type": "text" },
+                { "key": "name", "value": "أحمد المصنع", "type": "text" },
+                { "key": "nationalId", "value": "12345678901234", "type": "text" },
+                { "key": "factoryName", "value": "مصنع الأمل للبلاستيك", "type": "text" },
+                { "key": "address", "value": "المنطقة الصناعية، العاشر من رمضان", "type": "text" },
+                { "key": "sector", "value": "بلاستيك", "type": "text" },
+                { "key": "commercialRegistryNo", "value": "CR-2024-12345", "type": "text" },
+                { "key": "taxCardNo", "value": "TC-2024-67890", "type": "text" },
+                { "key": "commercialRegistryFile", "value": "", "type": "file", "src": "" },
+                { "key": "taxCardFile", "value": "", "type": "file", "src": "" },
+                { "key": "nationalIdFile", "value": "", "type": "file", "src": "" },
+                { "key": "selfieWithIdFile", "value": "", "type": "file", "src": "" },
+                { "key": "extractedFields", "value": "{}", "type": "text" },
+                { "key": "recommendation", "value": "Review", "type": "text" },
+                { "key": "modelVersion", "value": "qwen3-vl-235b", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register-factory",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "register-factory"]
+            },
+            "description": "تسجيل مصنع جديد في المنصة.\n\nهذه النقطة عامة ولا تتطلب تفويضاً مسبقاً. عند نجاح التسجيل يتم إرسال بريد إلكتروني لتأكيد الحساب قبل أن يتمكن المصنع من تسجيل الدخول. يستقبل الطلب بيانات النموذج مع رفع الملفات (صور المصنع).\n\n**مطلوب:** 4 ملفات (السجل التجاري، البطاقة الضريبية، الرقم القومي، صورة شخصية مع البطاقة) بصيغة .PNG/.JPG/.PDF وحجم <= 5MB لكل ملف."
+          }
+        },
+        {
+          "name": "Confirm Email",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/auth/confirm-email?userId={{userId}}&token=YOUR_TOKEN_HERE",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "confirm-email"],
+              "query": [
+                { "key": "userId", "value": "{{userId}}" },
+                { "key": "token", "value": "YOUR_TOKEN_HERE" }
+              ]
+            },
+            "description": "تأكيد البريد الإلكتروني للمستخدم بعد التسجيل.\n\nهذه النقطة عامة ولا تتطلب تفويضاً. يتم استدعاؤها عبر الرابط المرسل في البريد الإلكتروني لتأكيد الحساب. بعد التأكيد يصبح بإمكان المصنع تسجيل الدخول إلى المنصة."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.token) {",
+                  "    pm.collectionVariables.set('token', jsonData.data.token);",
+                  "}",
+                  "if (jsonData.data && jsonData.data.userName) {",
+                  "    console.log('Logged in as: ' + jsonData.data.userName);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"factory@example.com\",\n  \"password\": \"P@ssw0rd!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "تسجيل دخول المصنع إلى المنصة.\n\nيجب أن يكون البريد الإلكتروني مؤكداً مسبقاً. عند النجاح يتم إرجاع رمز JWT للوصول إلى النقاط المحمية.\n\n**⚠️ Important:** The token is auto-captured by the test script — all subsequent requests will use it."
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"factory@example.com\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/forgot-password",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "forgot-password"]
+            },
+            "description": "إرسال رابط إعادة تعيين كلمة المرور إلى البريد الإلكتروني للمستخدم.\n\nيتم إنشاء رمز إعادة تعيين وإرساله عبر البريد الإلكتروني المسجل."
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"factory@example.com\",\n  \"token\": \"RESET_TOKEN_FROM_EMAIL\",\n  \"newPassword\": \"NewP@ssw0rd!\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/reset-password",
+              "host": ["{{base_url}}"],
+              "path": ["api", "auth", "reset-password"]
+            },
+            "description": "إعادة تعيين كلمة المرور باستخدام الرمز المرسل عبر البريد الإلكتروني.\n\nهذا هو الخطوة النهائية في سير عمل استعادة كلمة المرور."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📂 Categories",
+      "description": "Browse product categories. Public endpoints for listing, plus Admin CRUD.",
+      "item": [
+        {
+          "name": "Get All Categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/categories",
+              "host": ["{{base_url}}"],
+              "path": ["api", "categories"]
+            },
+            "description": "استرجاع جميع التصنيفات المتاحة."
+          }
+        },
+        {
+          "name": "Get Category Tree",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/categories/tree",
+              "host": ["{{base_url}}"],
+              "path": ["api", "categories", "tree"]
+            },
+            "description": "استرجاع التصنيفات بشكل هرمي (آباء وأبناء)."
+          }
+        },
+        {
+          "name": "Get Category By Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/categories/{{categoryId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "categories", "{{categoryId}}"]
+            },
+            "description": "استرجاع تصنيف محدد بواسطة المعرف."
+          }
+        },
+        {
+          "name": "Create Category [Admin]",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parentId\": null,\n  \"name\": \"بلاستيك\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/categories",
+              "host": ["{{base_url}}"],
+              "path": ["api", "categories"]
+            },
+            "description": "إنشاء تصنيف جديد. يتطلب صلاحية المشرف."
+          }
+        },
+        {
+          "name": "Update Category [Admin]",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"بلاستيك معاد تدويره\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/categories/{{categoryId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "categories", "{{categoryId}}"]
+            },
+            "description": "تحديث تصنيف موجود. يتطلب صلاحية المشرف."
+          }
+        },
+        {
+          "name": "Delete Category [Admin]",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/categories/{{categoryId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "categories", "{{categoryId}}"]
+            },
+            "description": "حذف تصنيف. يتطلب صلاحية المشرف."
+          }
+        }
+      ]
+    },
+    {
+      "name": "✅ Verification / KYB",
+      "description": "Know-Your-Business verification flow. The AI extraction endpoint is public (rate-limited). Admin endpoints require admin role.",
+      "item": [
+        {
+          "name": "Extract KYB (AI) [Public]",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "files", "value": "", "type": "file", "src": "" },
+                { "key": "legalName", "value": "مصنع الأمل", "type": "text" },
+                { "key": "commercialRegistryNo", "value": "CR-12345", "type": "text" },
+                { "key": "taxCardNo", "value": "TC-67890", "type": "text" },
+                { "key": "address", "value": "القاهرة", "type": "text" },
+                { "key": "sector", "value": "بلاستيك", "type": "text" },
+                { "key": "ownerName", "value": "أحمد", "type": "text" },
+                { "key": "nationalId", "value": "12345678901234", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/verification/extract",
+              "host": ["{{base_url}}"],
+              "path": ["api", "verification", "extract"]
+            },
+            "description": "Step 1 of registration (optional): upload KYB documents for AI extraction.\n\n**Rate limited:** 5 requests/minute/IP.\n**File size:** <= 5MB each, .PNG/.JPG/.PDF only.\nThe AI extracts fields and returns mismatches vs declared data. Nothing is stored."
+          }
+        },
+        {
+          "name": "List Cases [Admin]",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/verification/cases?status=UnderReview",
+              "host": ["{{base_url}}"],
+              "path": ["api", "verification", "cases"],
+              "query": [
+                { "key": "status", "value": "UnderReview", "description": "Filter: Pending | UnderReview | Decided" }
+              ]
+            },
+            "description": "Review queue: list verification cases, optionally filtered by status."
+          }
+        },
+        {
+          "name": "Get AI Result [Admin]",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/verification/cases/{{caseId}}/ai-result",
+              "host": ["{{base_url}}"],
+              "path": ["api", "verification", "cases", "{{caseId}}", "ai-result"]
+            },
+            "description": "Fetch the AI result attached to a specific verification case."
+          }
+        },
+        {
+          "name": "Run AI Verification [Admin]",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/verification/factories/{{factoryId}}/ai-run",
+              "host": ["{{base_url}}"],
+              "path": ["api", "verification", "factories", "{{factoryId}}", "ai-run"]
+            },
+            "description": "Re-run an AI KYB analysis over a factory's stored documents."
+          }
+        },
+        {
+          "name": "Decide Case [Admin]",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Approved\",\n  \"notes\": \"All documents verified successfully\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/verification/cases/{{caseId}}/decision",
+              "host": ["{{base_url}}"],
+              "path": ["api", "verification", "cases", "{{caseId}}", "decision"]
+            },
+            "description": "Human officer's final decision. Approval completes the registration; rejection rejects the application. The AI recommendation is only advisory."
+          }
+        }
+      ]
+    },
+    {
+      "name": "👤 Profile",
+      "description": "User profile management. Requires authentication.",
+      "item": [
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/profile",
+              "host": ["{{base_url}}"],
+              "path": ["api", "profile"]
+            },
+            "description": "استرداد الملف الشخصي للمستخدم الحالي."
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "name", "value": "أحمد المصنع", "type": "text" },
+                { "key": "address", "value": "المنطقة الصناعية، العاشر من رمضان", "type": "text" },
+                { "key": "sector", "value": "بلاستيك", "type": "text" },
+                { "key": "phoneNumber", "value": "+201234567890", "type": "text" },
+                { "key": "logoFile", "value": "", "type": "file", "src": "" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/profile",
+              "host": ["{{base_url}}"],
+              "path": ["api", "profile"]
+            },
+            "description": "تحديث الملف الشخصي للمستخدم الحالي. في حالة إعادة رفع ملفات المستندات، يتم إعادة تعيين حالة التحقق إلى \"قيد الانتظار\"."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📦 Listings",
+      "description": "Marketplace listings — create, browse, search, publish, and manage your products.",
+      "item": [
+        {
+          "name": "Get Published Listings (Search)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/listings?page=1&pageSize=9&categoryId=&location=&minPrice=&maxPrice=&minQuantity=&maxQuantity=&sortDirection=desc",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "9" },
+                { "key": "categoryId", "value": "" },
+                { "key": "location", "value": "" },
+                { "key": "minPrice", "value": "" },
+                { "key": "maxPrice", "value": "" },
+                { "key": "minQuantity", "value": "" },
+                { "key": "maxQuantity", "value": "" },
+                { "key": "sortDirection", "value": "desc" }
+              ]
+            },
+            "description": "استرجاع جميع الخامات المنشورة في السوق مع الفلاتر.\n\nتدعم الفلترة حسب: نوع الخامة، الموقع، التصنيف، الكمية، السعر، والترتيب. عامة ومتاحة للجميع."
+          }
+        },
+        {
+          "name": "Get My Listings",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/listings/my-listings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings", "my-listings"]
+            },
+            "description": "استرجاع خامات المصنع المسجل دخوله حالياً (جميع المنتجات بدون ترقيم)."
+          }
+        },
+        {
+          "name": "Get Listing By Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/listings/{{listingId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings", "{{listingId}}"]
+            },
+            "description": "استرجاع تفاصيل خامة محددة بواسطة المعرف. عامة ومتاحة للجميع."
+          }
+        },
+        {
+          "name": "Create Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "title", "value": "بلاستيك PE شفاف", "type": "text" },
+                { "key": "description", "value": "بلاستيك بولي إيثيلين شفاف عالي الجودة، مناسب لجميع الصناعات", "type": "text" },
+                { "key": "materialType", "value": "بلاستيك", "type": "text" },
+                { "key": "materialCondition", "value": "Scrap", "type": "text" },
+                { "key": "quantity", "value": "50", "type": "text" },
+                { "key": "measureUnit", "value": "طن", "type": "text" },
+                { "key": "minPrice", "value": "15000", "type": "text" },
+                { "key": "maxPrice", "value": "18000", "type": "text" },
+                { "key": "minOrderQuantity", "value": "1", "type": "text" },
+                { "key": "isNegotiable", "value": "true", "type": "text" },
+                { "key": "isDivisible", "value": "true", "type": "text" },
+                { "key": "deliveryType", "value": "SellerDelivery", "type": "text" },
+                { "key": "preferPayMethod", "value": "BankTransfer", "type": "text" },
+                { "key": "categoryId", "value": "1", "type": "text" },
+                { "key": "expiryDate", "value": "2026-12-31T23:59:59Z", "type": "text" },
+                { "key": "images", "value": "", "type": "file", "src": "" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/listings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings"]
+            },
+            "description": "إنشاء خامة جديدة في السوق.\n\nبعد الإنشاء تكون الخامة في حالة مسودة (غير منشورة) حتى يتم استدعاء نقطة Publish. سير عمل الحالة: مسودة ← منشورة ← مبيعة."
+          }
+        },
+        {
+          "name": "Update Listing",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "title", "value": "بلاستيك PE شفاف - محدث", "type": "text" },
+                { "key": "description", "value": "وصف محدث للخامة", "type": "text" },
+                { "key": "materialType", "value": "بلاستيك", "type": "text" },
+                { "key": "materialCondition", "value": "Scrap", "type": "text" },
+                { "key": "quantity", "value": "40", "type": "text" },
+                { "key": "measureUnit", "value": "طن", "type": "text" },
+                { "key": "minPrice", "value": "14000", "type": "text" },
+                { "key": "maxPrice", "value": "17000", "type": "text" },
+                { "key": "expiryDate", "value": "2026-12-31T23:59:59Z", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/listings/{{listingId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings", "{{listingId}}"]
+            },
+            "description": "تحديث بيانات خامة موجودة. يمكن تعديل الخامة فقط إذا كانت في حالة مسودة ولم يتم نشرها بعد."
+          }
+        },
+        {
+          "name": "Publish Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/listings/{{listingId}}/publish",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings", "{{listingId}}", "publish"]
+            },
+            "description": "نشر خامة لجعلها متاحة في السوق العام.\n\nتحول الخامة من حالة المسودة إلى حالة منشورة وتصبح مرئية في نقطة GetPublished. هذه خطوة حاسمة في دورة حياة الخامة."
+          }
+        },
+        {
+          "name": "Delete Listing",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/listings/{{listingId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings", "{{listingId}}"]
+            },
+            "description": "حذف خامة (حذف منطقي مع تنظيف الصور من Cloudinary). لا يمكن حذف خامة تابعة لمصنع آخر."
+          }
+        }
+      ]
+    },
+    {
+      "name": "💬 Offers",
+      "description": "Main offer/negotiation flow between buyer and seller. Requires authentication and verified factory status.",
+      "item": [
+        {
+          "name": "Get Sent Offers",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/offers/sent",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "sent"]
+            },
+            "description": "يستعيد جميع العروض التي أرسلها المستخدم الحالي (بدون ترقيم)."
+          }
+        },
+        {
+          "name": "Get Received Offers",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/offers/received?page=1&pageSize=12",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "received"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "12" }
+              ]
+            },
+            "description": "يستعيد قائمة العروض التي تلقاها المستخدم الحالي (بصفته مشتريًا)."
+          }
+        },
+        {
+          "name": "Get Offer Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/offers/{{orderId}}/details",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "{{orderId}}", "details"]
+            },
+            "description": "يستعيد تفاصيل عرض معين بناءً على معرف العرض."
+          }
+        },
+        {
+          "name": "Submit Offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": {{listingId}},\n  \"quantity\": 10,\n  \"pricePerUnit\": 16000,\n  \"buyerNote\": \"نريد شراء 10 طن للاختبار\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/offers/submit",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "submit"]
+            },
+            "description": "يقدم عرضًا جديدًا من السوق من قبل مصنع موثق.\n\nيتطلب أن يكون المستخدم مصنعًا موثقًا (VerifiedFactoryOnly). يتم إنشاء العرض في حالة انتظار المراجعة (Pending)."
+          }
+        },
+        {
+          "name": "Update Offer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newQuantity\": 15,\n  \"newPricePerUnit\": 15500,\n  \"newBuyerNote\": \"تم تعديل الكمية والسعر\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/offers/{{orderId}}/update",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "{{orderId}}", "update"]
+            },
+            "description": "يحدّث عرضًا قائمًا من قبل المصنع الموثق الذي أنشأه. يمكن تحديث العرض فقط إذا كان لا يزال في حالة معلقة (Pending)."
+          }
+        },
+        {
+          "name": "Accept Offer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/offers/{{orderId}}/accept",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "{{orderId}}", "accept"]
+            },
+            "description": "يقبل المصنع الموثق عرضًا واردًا (بصفته بائعًا). عند القبول، ينتقل العرض إلى حالة مقبول (Accepted) مما يؤدي إلى إنشاء طلب (Order)."
+          }
+        },
+        {
+          "name": "Reject / Cancel Offer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/offers/{{orderId}}/reject-or-cancel",
+              "host": ["{{base_url}}"],
+              "path": ["api", "offers", "{{orderId}}", "reject-or-cancel"]
+            },
+            "description": "يرفض أو يلغي عرضًا بناءً على دور المستخدم (مشتري يرفض أو بائع يلغي)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "🛒 Purchase Offers",
+      "description": "Simplified purchase offer system — an alternative path to the main offers flow.",
+      "item": [
+        {
+          "name": "Create Purchase Offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": {{listingId}},\n  \"requestedQuantity\": 20,\n  \"offeredPricePerTon\": 15500,\n  \"buyerMessage\": \"نرغب في شراء 20 طن بسعر 15500 للطن\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/purchaseoffers/create",
+              "host": ["{{base_url}}"],
+              "path": ["api", "purchaseoffers", "create"]
+            },
+            "description": "إرسال عرض شراء جديد."
+          }
+        },
+        {
+          "name": "Respond to Offer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/purchaseoffers/{{orderId}}/respond?isAccepted=true",
+              "host": ["{{base_url}}"],
+              "path": ["api", "purchaseoffers", "{{orderId}}", "respond"],
+              "query": [
+                { "key": "isAccepted", "value": "true" }
+              ]
+            },
+            "description": "رد المورد على العقد (قبول أو رفض). إذا تم القبول، ينشأ طلب Order تلقائيًا."
+          }
+        },
+        {
+          "name": "Get My Sent Offers",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/purchaseoffers/my-sent-offers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "purchaseoffers", "my-sent-offers"]
+            },
+            "description": "جلب العروض اللي أنا (كمشتري) بعتها."
+          }
+        },
+        {
+          "name": "Get My Received Offers",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/purchaseoffers/my-received-offers",
+              "host": ["{{base_url}}"],
+              "path": ["api", "purchaseoffers", "my-received-offers"]
+            },
+            "description": "جلب العروض اللي جاتني (كمورد) على إعلانات مصنعي."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📋 Orders",
+      "description": "Order management — create, track, complete, and cancel orders.",
+      "item": [
+        {
+          "name": "Create Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": {{listingId}},\n  \"buyerId\": 1,\n  \"sellerId\": 2,\n  \"quantity\": 10\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/orders",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders"]
+            },
+            "description": "ينشئ طلبًا جديدًا في النظام. يتم إنشاء الطلب بناءً على البيانات المقدمة من المشتري."
+          }
+        },
+        {
+          "name": "Get Order By Id",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}"]
+            },
+            "description": "يستعيد طلبًا محددًا بناءً على معرفه الفريد."
+          }
+        },
+        {
+          "name": "Get My Purchases",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/my-purchases",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "my-purchases"]
+            },
+            "description": "يستعيد قائمة مشتريات المستخدم الحالي (جميع الطلبات بدون ترقيم)."
+          }
+        },
+        {
+          "name": "Get My Sales",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/my-sales",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "my-sales"]
+            },
+            "description": "يستعيد قائمة مبيعات المستخدم الحالي (الطلبات التي قام ببيعها)."
+          }
+        },
+        {
+          "name": "Get Order Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/details",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "details"]
+            },
+            "description": "يستعيد تفاصيل طلب نشط بناءً على معرف الطلب للمستخدم الحالي."
+          }
+        },
+        {
+          "name": "Complete Order",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/complete",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "complete"]
+            },
+            "description": "يكمل طلبًا نشطًا (للبائع) — يخصم الكمية من المخزون ويحول الطلب إلى مكتمل."
+          }
+        },
+        {
+          "name": "Cancel Order",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "cancel"]
+            },
+            "description": "يلغي طلبًا نشطًا. يمكن للمشتري إلغاء الطلب قبل أن ينتقل إلى حالة الدفع."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📄 Contracts",
+      "description": "Full contract lifecycle: form → submit → accept/decline → payment. Builds on an existing order.",
+      "item": [
+        {
+          "name": "Get Contract Form",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract/form",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract", "form"]
+            },
+            "description": "يستعيد نموذج العقد الخاص بطلب معين ليتم تعبئته من قبل المستخدم.\n\nهذه هي الخطوة الأولى في دورة حياة العقد: form → submit → accept → pay → confirm-delivery."
+          }
+        },
+        {
+          "name": "Submit Contract",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"agreedQuantity\": 10,\n  \"agreedPricePerUnit\": 16000,\n  \"deliveryDate\": \"2026-08-15T00:00:00Z\",\n  \"deliveryAddress\": \"المنطقة الصناعية، العاشر من رمضان، محافظة الشرقية\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract"]
+            },
+            "description": "يقدم العقد من قبل المشتري بعد تعبئة النموذج وتوقيعه.\n\nتتغير حالة الطلب إلى ContractReview. يتم إنشاء PDF مع توقيع المشتري ورفعه إلى Cloudinary.\nهذه هي الخطوة الثانية: form → submit (buyer signs) → accept → pay."
+          }
+        },
+        {
+          "name": "Get Contract",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract"]
+            },
+            "description": "يستعيد العقد الحالي المرتبط بطلب معين. يمكن لكل من المشتري والبائع استعراض العقد."
+          }
+        },
+        {
+          "name": "Accept Contract",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract/accept",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract", "accept"]
+            },
+            "description": "يقبل البائع (المصنع) العقد المقدم من المشتري بتوقيعه.\n\nتتغير حالة الطلب إلى PaymentPending. يتم إنشاء PDF مع توقيع الطرفين.\nهذه هي الخطوة الثالثة: form → submit → accept (seller signs) → pay."
+          }
+        },
+        {
+          "name": "Decline Contract",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"السعر يحتاج إلى مراجعة، نطلب تعديل السعر ليكون 15000 للطن\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract/decline",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract", "decline"]
+            },
+            "description": "يرفض البائع العقد مع إرفاق سبب الرفض. يعيد الطلب إلى حالة InProgress ليتمكن المشتري من التعديل."
+          }
+        },
+        {
+          "name": "Get Payment Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract/payment-summary",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract", "payment-summary"]
+            },
+            "description": "يستعيد ملخص الدفع: المبلغ الإجمالي، الدفعة المقدمة (العربون)، عمولة المنصة."
+          }
+        },
+        {
+          "name": "Pay (Initiate Payment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders/{{orderId}}/contract/pay",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders", "{{orderId}}", "contract", "pay"]
+            },
+            "description": "يقوم المشتري بدفع الدفعة المقدمة (العربون) للعقد.\n\nيرجع رابط الدفع (paymentUrl). في وضع التطوير، يتم توجيه المستخدم إلى /api/payments/simulated-callback.\nهذه هي الخطوة الرابعة: form → submit → accept → pay → confirm-delivery."
+          }
+        }
+      ]
+    },
+    {
+      "name": "💳 Payments",
+      "description": "Payment webhooks and callbacks. These are called by the payment gateway — not by the frontend directly.",
+      "item": [
+        {
+          "name": "Payment Webhook (Paymob)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/payments/webhook?orderId={{orderId}}&status=completed",
+              "host": ["{{base_url}}"],
+              "path": ["api", "payments", "webhook"],
+              "query": [
+                { "key": "orderId", "value": "{{orderId}}" },
+                { "key": "status", "value": "completed" }
+              ]
+            },
+            "description": "استقبال رد الدفع من Paymob (ويب هوك).\n\nهذه النقطة عامة ولا تتطلب تسجيل الدخول لأنها تُستدعى من خدمة Paymob الخارجية. يقوم النظام بتأكيد حالة الدفع وتحديث حالة العقد."
+          }
+        },
+        {
+          "name": "Simulated Callback",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/payments/simulated-callback?orderId={{orderId}}&status=completed",
+              "host": ["{{base_url}}"],
+              "path": ["api", "payments", "simulated-callback"],
+              "query": [
+                { "key": "orderId", "value": "{{orderId}}" },
+                { "key": "status", "value": "completed" }
+              ]
+            },
+            "description": "مسار المحاكاة لإعادة التوجيه من الواجهة الأمامية في وضع التطوير.\n\nفي الإنتاج، يتم استبدال هذا بـ Paymob webhook الفعلي."
+          }
+        }
+      ]
+    },
+    {
+      "name": "💬 Chat",
+      "description": "Real-time chat between buyer and seller per listing. Uses SignalR for live messaging.",
+      "item": [
+        {
+          "name": "Get My Chats",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/chats",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats"]
+            },
+            "description": "استرداد كافة المحادثات الخاصة بالمستخدم الحالي مع آخر رسالة وعدد غير المقروء."
+          }
+        },
+        {
+          "name": "Create Chat",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": {{listingId}}\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/chats",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats"]
+            },
+            "description": "إنشاء محادثة جديدة مرتبطة بإعلان معين. محادثة واحدة لكل (إعلان + مشتري)."
+          }
+        },
+        {
+          "name": "Get Chat Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/chats/{{chatId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats", "{{chatId}}"]
+            },
+            "description": "استرداد تفاصيل محادثة محددة مع جميع الرسائل والأعضاء."
+          }
+        },
+        {
+          "name": "Send Message",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"مرحباً، هل الخامة ما زالت متوفرة؟\",\n  \"messageType\": \"Text\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/chats/{{chatId}}/messages",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats", "{{chatId}}", "messages"]
+            },
+            "description": "إرسال رسالة جديدة داخل محادثة محددة. أنواع الرسائل: Text | Offer | System."
+          }
+        },
+        {
+          "name": "Mark as Read",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/chats/{{chatId}}/read",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats", "{{chatId}}", "read"]
+            },
+            "description": "تعليم جميع الرسائل غير المقروءة في محادثة معينة كمقروءة."
+          }
+        },
+        {
+          "name": "Update Chat Status",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "\"Closed\""
+            },
+            "url": {
+              "raw": "{{base_url}}/api/chats/{{chatId}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats", "{{chatId}}", "status"]
+            },
+            "description": "تحديث حالة محادثة: Open | Closed | Archived."
+          }
+        }
+      ]
+    },
+    {
+      "name": "⚖️ Disputes",
+      "description": "Dispute management — raise a dispute on an order, track its progress, and admin resolution.",
+      "item": [
+        {
+          "name": "Get My Disputes",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/disputes",
+              "host": ["{{base_url}}"],
+              "path": ["api", "disputes"]
+            },
+            "description": "استرداد قائمة النزاعات الخاصة بالمستخدم الحالي."
+          }
+        },
+        {
+          "name": "Get Dispute Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/disputes/{{disputeId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "disputes", "{{disputeId}}"]
+            },
+            "description": "استرداد تفاصيل نزاع محدد بواسطة المعرف."
+          }
+        },
+        {
+          "name": "Create Dispute",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{orderId}},\n  \"reason\": \"Delay\",\n  \"title\": \"تأخير في التسليم\",\n  \"description\": \"تم الاتفاق على التسليم يوم 15 أغسطس ولم يتم التسليم حتى الآن مع عدم وجود تواصل من المورد\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/disputes",
+              "host": ["{{base_url}}"],
+              "path": ["api", "disputes"]
+            },
+            "description": "إنشاء نزاع جديد على طلب معين. يتم إخطار الطرف الآخر والمشرف."
+          }
+        },
+        {
+          "name": "Delete Dispute [Admin]",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/disputes/{{disputeId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "disputes", "{{disputeId}}"]
+            },
+            "description": "حذف نزاع (للإدارة فقط)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "🔔 Notifications",
+      "description": "In-app notification management with SignalR real-time support.",
+      "item": [
+        {
+          "name": "Get Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/notifications?page=1&pageSize=12",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "12" }
+              ]
+            },
+            "description": "استرداد إشعارات المستخدم الحالي مع دعم التقسيم الصفحي."
+          }
+        },
+        {
+          "name": "Get Unread Count",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/notifications/unread-count",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications", "unread-count"]
+            },
+            "description": "الحصول على عدد الإشعارات غير المقروءة (لعارض badge في الواجهة)."
+          }
+        },
+        {
+          "name": "Mark as Read",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/notifications/1/read",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications", "1", "read"]
+            },
+            "description": "تعليم إشعار معين كمقروء."
+          }
+        },
+        {
+          "name": "Mark All as Read",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/notifications/read-all",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications", "read-all"]
+            },
+            "description": "تعليم جميع إشعارات المستخدم الحالي كمقروءة دفعة واحدة."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📊 Dashboard (User)",
+      "description": "User dashboard with stats and overview.",
+      "item": [
+        {
+          "name": "Get Dashboard Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/dashboard/stats",
+              "host": ["{{base_url}}"],
+              "path": ["api", "dashboard", "stats"]
+            },
+            "description": "استرداد إحصائيات لوحة التحكم (عدادات سريعة)."
+          }
+        },
+        {
+          "name": "Get Dashboard Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/dashboard/overview",
+              "host": ["{{base_url}}"],
+              "path": ["api", "dashboard", "overview"]
+            },
+            "description": "استرداد نظرة عامة على لوحة التحكم (آخر الطلبات والأنشطة)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📎 Documents",
+      "description": "Factory document upload and retrieval for KYB purposes. Public endpoints.",
+      "item": [
+        {
+          "name": "Upload Factory Document",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "value": "", "type": "file", "src": "" },
+                { "key": "documentType", "value": "CommercialRegistry", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/documents/factories/{{factoryId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "documents", "factories", "{{factoryId}}"]
+            },
+            "description": "Upload a single KYB document for a factory (multipart/form-data: file + documentType). Documents are stored first; verification reads them afterwards."
+          }
+        },
+        {
+          "name": "Get Factory Documents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/documents/factories/{{factoryId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "documents", "factories", "{{factoryId}}"]
+            },
+            "description": "List the documents already uploaded for a factory."
+          }
+        }
+      ]
+    },
+    {
+      "name": "⚙️ Admin Panel",
+      "description": "All admin-only endpoints. Requires login with Admin role.",
+      "item": [
+        {
+          "name": "Get Dashboard Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/dashboard",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "dashboard"]
+            },
+            "description": "إحصائيات لوحة تحكم المشرف: إجمالي حجم التداول، الشركات المعلقة، المستخدمين، النزاعات المفتوحة."
+          }
+        },
+        {
+          "name": "Get Pending KYB",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/pending-kyb",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "pending-kyb"]
+            },
+            "description": "قائمة طلبات التوثيق المعلقة (KYB) التي تنتظر مراجعة المشرف."
+          }
+        },
+        {
+          "name": "Get KYB Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/kyb-details/{{caseId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "kyb-details", "{{caseId}}"]
+            },
+            "description": "تفاصيل طلب توثيق معين مع نتائج تحليل AI."
+          }
+        },
+        {
+          "name": "Submit KYB Decision",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isApproved\": true,\n  \"rejectionReason\": null\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/kyb-decision/{{caseId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "kyb-decision", "{{caseId}}"]
+            },
+            "description": "اتخاذ قرار في طلب التوثيق (قبول أو رفض)."
+          }
+        },
+        {
+          "name": "Get Users Management",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/users?search=&onlySuspended=false",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "users"],
+              "query": [
+                { "key": "search", "value": "" },
+                { "key": "onlySuspended", "value": "false" }
+              ]
+            },
+            "description": "قائمة المستخدمين مع إمكانية البحث والفلترة حسب الموقوفين."
+          }
+        },
+        {
+          "name": "Toggle User Suspension",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/toggle-suspension/{{userId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "toggle-suspension", "{{userId}}"]
+            },
+            "description": "حظر أو إلغاء حظر مستخدم (عكس الحالة الحالية)."
+          }
+        },
+        {
+          "name": "Get Disputes List",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/disputes?status=Opened",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "disputes"],
+              "query": [
+                { "key": "status", "value": "Opened" }
+              ]
+            },
+            "description": "قائمة النزاعات مع فلترة حسب الحالة (Open | UnderReview | Resolved)."
+          }
+        },
+        {
+          "name": "Get Dispute Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/disputes/{{disputeId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "disputes", "{{disputeId}}"]
+            },
+            "description": "تفاصيل نزاع معين مع رسائل الشات بين الطرفين."
+          }
+        },
+        {
+          "name": "Resolve Dispute",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolutionAction\": \"RefundBuyer\",\n  \"notes\": \"المورد لم يلتزم بموعد التسليم - تم إرجاع المبلغ للمشتري\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/disputes/{{disputeId}}/resolve",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "disputes", "{{disputeId}}", "resolve"]
+            },
+            "description": "حل النزاع: RefundBuyer (إرجاع المبلغ للمشتري) أو PayoutSeller (صرف المبلغ للبائع)."
+          }
+        },
+        {
+          "name": "Get Orders & Escrow",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/orders-escrow",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "orders-escrow"]
+            },
+            "description": "قائمة الطلبات وحالة الضمان المالي (إسكرو)."
+          }
+        },
+        {
+          "name": "Get Pending Listings",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/pending-listings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "pending-listings"]
+            },
+            "description": "قائمة الإعلانات المعلقة التي تنتظر موافقة المشرف."
+          }
+        },
+        {
+          "name": "Decide on Listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/listings/{{listingId}}/decide?isApproved=true",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "listings", "{{listingId}}", "decide"],
+              "query": [
+                { "key": "isApproved", "value": "true" }
+              ]
+            },
+            "description": "قبول أو رفض إعلان معلق."
+          }
+        },
+        {
+          "name": "Get Refunds & Profits",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/finance/refunds-profits",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "finance", "refunds-profits"]
+            },
+            "description": "حركات الاسترداد والأرباح."
+          }
+        },
+        {
+          "name": "Get Transactions Ledger",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/finance/ledger",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "finance", "ledger"]
+            },
+            "description": "سجل المعاملات المالية مع العمولة الذكية."
+          }
+        },
+        {
+          "name": "Manual Escrow Release",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/finance/escrow/{{orderId}}/release",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "finance", "escrow", "{{orderId}}", "release"]
+            },
+            "description": "الإفراج اليدوي عن المبالغ المحتجزة في الضمان."
+          }
+        },
+        {
+          "name": "Send Dispute Message (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messageText\": \"تمت مراجعة النزاع، وجاري اتخاذ القرار المناسب\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/disputes/{{disputeId}}/messages",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "disputes", "{{disputeId}}", "messages"]
+            },
+            "description": "إرسال رسالة من المشرف في نزاع معين."
+          }
+        },
+        {
+          "name": "Get Platform Analytics",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/analytics/performance",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "analytics", "performance"]
+            },
+            "description": "تحليلات المنصة: الإيرادات، المستخدمين النشطين، المعاملات، العقود النشطة."
+          }
+        },
+        {
+          "name": "Get Sales Reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/analytics/sales-reports",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "analytics", "sales-reports"]
+            },
+            "description": "تقارير التداول الشهرية."
+          }
+        },
+        {
+          "name": "Get System Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/system-logs",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "system-logs"]
+            },
+            "description": "سجل أحداث النظام (آخر 100 حدث)."
+          }
+        },
+        {
+          "name": "Clear System Logs",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/system-logs/clear",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "system-logs", "clear"]
+            },
+            "description": "مسح سجلات النظام."
+          }
+        },
+        {
+          "name": "Download System Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/system-logs/download",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "system-logs", "download"]
+            },
+            "description": "تصدير سجلات النظام كملف CSV."
+          }
+        },
+        {
+          "name": "Get Payment Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/payment-settings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "payment-settings"]
+            },
+            "description": "إعدادات بوابات الدفع."
+          }
+        },
+        {
+          "name": "Update Payment Settings",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isFawryEnabled\": false,\n  \"fawryMerchantId\": \"FAWRY-7829-10\",\n  \"isPaymobEnabled\": true,\n  \"paymobSecretKey\": \"pk_live_********************\",\n  \"bankName\": \"البنك الأهلي المصري\",\n  \"bankIban\": \"EG1200030000000001234567890\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/admin/payment-settings",
+              "host": ["{{base_url}}"],
+              "path": ["api", "admin", "payment-settings"]
+            },
+            "description": "تحديث إعدادات بوابات الدفع."
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "factoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "listingId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "chatId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "disputeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "caseId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "categoryId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
