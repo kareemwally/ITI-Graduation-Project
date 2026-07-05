@@ -17,17 +17,6 @@ namespace DAL.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? DecidedAt { get; set; }
 
-        // Government registry check (استعلام عن سجل تجاري) — recorded by an admin from the
-        // digital.gov.eg portal, or produced by the pluggable IGovernmentRegistryVerifier.
-        public GovCheckStatus GovCheckStatus { get; set; } = GovCheckStatus.NotChecked;
-        public DateTime? GovCheckedAt { get; set; }
-        public int? GovCheckedByAdminId { get; set; }
-        /// <summary>Portal receipt / inquiry reference for a manual check (optional).</summary>
-        public string? GovReference { get; set; }
-        /// <summary>JSON payload of the registry entries the check returned (optional).</summary>
-        public string? GovPayload { get; set; }
-        public string? GovNotes { get; set; }
-
         // Navigation
         public Factory Factory { get; set; } = null!;
         public User? Reviewer { get; set; }

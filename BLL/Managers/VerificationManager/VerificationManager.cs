@@ -4,7 +4,6 @@ using BLL.AI;
 using BLL.AI.Abstractions;
 using BLL.DTOs.Common;
 using BLL.DTOs.Verification;
-using BLL.Government;
 using DAL.Models;
 using DAL.Models.Enums;
 using DAL.UnitOfWork;
@@ -19,18 +18,15 @@ namespace BLL.Managers.Verification
         private readonly IUnitOfWork _uow;
         private readonly IAiProviderResolver _providerResolver;
         private readonly IDocumentContentFetcher _documentFetcher;
-        private readonly IGovernmentRegistryVerifier _governmentVerifier;
 
         public VerificationManager(
             IUnitOfWork uow,
             IAiProviderResolver providerResolver,
-            IDocumentContentFetcher documentFetcher,
-            IGovernmentRegistryVerifier governmentVerifier)
+            IDocumentContentFetcher documentFetcher)
         {
             _uow = uow;
             _providerResolver = providerResolver;
             _documentFetcher = documentFetcher;
-            _governmentVerifier = governmentVerifier;
         }
 
         // ── Pre-registration: extract straight from the upload, store nothing ──────────────────
@@ -165,68 +161,6 @@ namespace BLL.Managers.Verification
                 .ToList();
         }
 
-        // ── Admin: government registry check (استعلام عن سجل تجاري) ────────────────────────────
-        public async Task<BaseResponse<VerificationCaseDto>> RunGovernmentCheckAsync(
-            int verificationCaseId, int adminId, CancellationToken cancellationToken = default)
-        {
-            var caseRepo = _uow.Repository<VerificationCase>();
-            var verificationCase = await caseRepo.GetByIdAsync(verificationCaseId);
-            if (verificationCase is null)
-                return BaseResponse<VerificationCaseDto>.Failure("Verification case not found.", statusCode: 404);
-
-            var factory = await _uow.Repository<Factory>().GetByIdAsync(verificationCase.FactoryId);
-            if (factory is null)
-                return BaseResponse<VerificationCaseDto>.Failure("Factory not found.", statusCode: 404);
-
-            var result = await _governmentVerifier.VerifyAsync(
-                factory.CommercialRegistryNo, factory.TaxCardNo, cancellationToken);
-
-            verificationCase.GovCheckStatus = result.Status;
-            verificationCase.GovCheckedAt = DateTime.UtcNow;
-            verificationCase.GovCheckedByAdminId = adminId;
-            verificationCase.GovNotes = Truncate(result.Message, 1000);
-            verificationCase.GovPayload = result.Entries.Count > 0
-                ? JsonSerializer.Serialize(result.Entries)
-                : null;
-            caseRepo.Update(verificationCase);
-            await _uow.SaveChangesAsync();
-
-            var statusCode = result.Status == GovCheckStatus.Failed ? 502 : 200;
-            return statusCode == 200
-                ? BaseResponse<VerificationCaseDto>.Success(
-                    ToCaseDto(verificationCase, factory.VerificationStatus.ToString().ToLowerInvariant()),
-                    $"Government check completed: {result.Status}. {result.Message}")
-                : BaseResponse<VerificationCaseDto>.Failure(result.Message, statusCode: 502);
-        }
-
-        public async Task<BaseResponse<VerificationCaseDto>> RecordGovernmentCheckAsync(
-            int verificationCaseId, int adminId, GovCheckRequest request)
-        {
-            if (request.Status is GovCheckStatus.NotChecked or GovCheckStatus.Failed)
-                return BaseResponse<VerificationCaseDto>.Failure(
-                    "A manual record must be Confirmed, NotFound or Mismatch.", statusCode: 400);
-
-            var caseRepo = _uow.Repository<VerificationCase>();
-            var verificationCase = await caseRepo.GetByIdAsync(verificationCaseId);
-            if (verificationCase is null)
-                return BaseResponse<VerificationCaseDto>.Failure("Verification case not found.", statusCode: 404);
-
-            var factory = await _uow.Repository<Factory>().GetByIdAsync(verificationCase.FactoryId);
-
-            verificationCase.GovCheckStatus = request.Status;
-            verificationCase.GovCheckedAt = DateTime.UtcNow;
-            verificationCase.GovCheckedByAdminId = adminId;
-            verificationCase.GovReference = Truncate(request.Reference, 100);
-            verificationCase.GovNotes = Truncate(request.Notes, 1000);
-            caseRepo.Update(verificationCase);
-            await _uow.SaveChangesAsync();
-
-            return BaseResponse<VerificationCaseDto>.Success(
-                ToCaseDto(verificationCase,
-                    factory?.VerificationStatus.ToString().ToLowerInvariant() ?? string.Empty),
-                "Government check recorded.");
-        }
-
         // ── Admin: final decision — approves (or rejects) the factory ──────────────────────────
         public async Task<BaseResponse<VerificationCaseDto>> DecideCaseAsync(
             int verificationCaseId, int reviewerId, VerificationDecision decision, string? notes)
@@ -270,7 +204,6 @@ namespace BLL.Managers.Verification
                     verificationCaseId,
                     decision = decision.ToString(),
                     notes,
-                    governmentCheck = verificationCase.GovCheckStatus.ToString(),
                     factoryVerificationStatus = factory.VerificationStatus.ToString()
                 }),
                 CreatedAt = DateTime.UtcNow
@@ -518,9 +451,6 @@ Rules:
             CreatedAt = e.CreatedAt
         };
 
-        private static string? Truncate(string? value, int max) =>
-            string.IsNullOrEmpty(value) || value.Length <= max ? value : value[..max];
-
         private static VerificationCaseDto ToCaseDto(VerificationCase c, string? factoryVerificationStatus) => new()
         {
             Id = c.Id,
@@ -531,13 +461,7 @@ Rules:
             Notes = c.Notes,
             CreatedAt = c.CreatedAt,
             DecidedAt = c.DecidedAt,
-            FactoryVerificationStatus = factoryVerificationStatus ?? string.Empty,
-            GovCheckStatus = c.GovCheckStatus.ToString(),
-            GovCheckedAt = c.GovCheckedAt,
-            GovCheckedByAdminId = c.GovCheckedByAdminId,
-            GovReference = c.GovReference,
-            GovPayload = c.GovPayload,
-            GovNotes = c.GovNotes
+            FactoryVerificationStatus = factoryVerificationStatus ?? string.Empty
         };
 
         private sealed class ModelOutcome
