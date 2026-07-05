@@ -326,7 +326,8 @@ namespace DAL.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -344,14 +345,16 @@ namespace DAL.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("ResolutionNotes")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 
@@ -361,7 +364,7 @@ namespace DAL.Migrations
 
                     b.HasIndex("RaisedById");
 
-                    b.ToTable("Disputes");
+                    b.ToTable("Disputes", (string)null);
                 });
 
             modelBuilder.Entity("DAL.Models.Document", b =>
@@ -1269,28 +1272,6 @@ namespace DAL.Migrations
                     b.Property<int>("FactoryId")
                         .HasColumnType("int");
 
-                    b.Property<string>("GovCheckStatus")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<DateTime?>("GovCheckedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("GovCheckedByAdminId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("GovNotes")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<string>("GovPayload")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("GovReference")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
@@ -1560,18 +1541,19 @@ namespace DAL.Migrations
                 {
                     b.HasOne("DAL.Models.User", "Mediator")
                         .WithMany()
-                        .HasForeignKey("MediatorId");
+                        .HasForeignKey("MediatorId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("DAL.Models.Order", "Order")
                         .WithMany("Disputes")
                         .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("DAL.Models.User", "RaisedBy")
                         .WithMany()
                         .HasForeignKey("RaisedById")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Mediator");

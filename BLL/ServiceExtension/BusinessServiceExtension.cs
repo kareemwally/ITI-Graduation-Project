@@ -9,7 +9,6 @@ using BLL.Managers.Documents;
 using BLL.Managers.EmailService;
 using BLL.Managers.UsersDashboard;
 using BLL.Managers.Verification;
-using BLL.Government;
 using BLL.Validators;
 using BLL.Validators.Listings;
 using DAL.ServiceExtension;
@@ -65,19 +64,6 @@ namespace BLL.ServiceExtension
             services.AddScoped<ISmartSearchManager, SmartSearchManager>();
             services.AddScoped<IVerificationManager, VerificationManager>();
             services.AddScoped<IDocumentManager, DocumentManager>();
-
-            // Government registry check — implementation picked via "Gov:Verifier":
-            //   Stub (default) · Playwright (browser on a dev/Egyptian machine) · N8n (webhook to
-            //   an external n8n workflow that runs the browser where it can reach the portal).
-            services.AddScoped<PlaywrightGovernmentVerifier>(); // always resolvable for session capture
-            services.AddScoped<IGovernmentRegistryVerifier>(sp =>
-                (configuration["Gov:Verifier"] ?? "Stub").ToLowerInvariant() switch
-                {
-                    "playwright" => sp.GetRequiredService<PlaywrightGovernmentVerifier>(),
-                    "n8n" => new N8nGovernmentVerifier(
-                        sp.GetRequiredService<IHttpClientFactory>(), configuration),
-                    _ => new StubGovernmentVerifier(configuration)
-                });
 
             // Payment service — switch between Simulated and Paymob here
             var usePaymob = configuration.GetValue<bool>("PaymobSettings:UsePaymob");
