@@ -180,5 +180,62 @@ namespace BLL.Managers
 
             return BaseResponse<bool>.Success(true, "تم تحديث حالة المحادثة.");
         }
+
+        public async Task<BaseResponse<GenerateContractFromChatResponseDto>> GenerateContractFromChatAsync(int chatId, int currentUserId)
+        {
+            var chat = await _uow.Repository<Chat>().Query()
+                .Include(c => c.Listing)
+                .Include(c => c.Buyer)
+                .Include(c => c.Seller)
+                .FirstOrDefaultAsync(c => c.Id == chatId);
+
+            if (chat == null)
+                throw new ChatNotFoundException(chatId);
+
+            if (chat.BuyerId != currentUserId)
+                return BaseResponse<GenerateContractFromChatResponseDto>.Failure("Only the buyer can generate a contract from this chat.");
+
+            if (chat.Status != ChatStatus.Open)
+                return BaseResponse<GenerateContractFromChatResponseDto>.Failure("The chat is closed. Cannot generate a contract.");
+
+            // Check if there's already an active order for this listing between these parties
+            var existingOrder = await _uow.Repository<Order>().Query()
+                .AnyAsync(o => o.ListingId == chat.ListingId
+                            && o.BuyerId == chat.BuyerId
+                            && o.SellerId == chat.SellerId
+                            && o.Status != OrderStatus.Cancelled
+                            && o.Status != OrderStatus.Completed);
+
+            if (existingOrder)
+                return BaseResponse<GenerateContractFromChatResponseDto>.Failure("There is already an active order for this listing. Please use the existing order.");
+
+            // Use MinPrice as default; buyer can adjust in contract form
+            var defaultPrice = chat.Listing.MinPrice;
+            var totalPrice = defaultPrice * chat.Listing.Quantity;
+
+            var order = new Order
+            {
+                ListingId = chat.ListingId,
+                BuyerId = chat.BuyerId,
+                SellerId = chat.SellerId,
+                AgreedQuantity = chat.Listing.Quantity,
+                AgreedPricePerUnit = defaultPrice,
+                AgreedTotalPrice = totalPrice,
+                Status = OrderStatus.InProgress,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _uow.Repository<Order>().AddAsync(order);
+            await _uow.SaveChangesAsync();
+
+            var dto = new GenerateContractFromChatResponseDto
+            {
+                OrderId = order.Id,
+                ChatId = chatId,
+                RedirectUrl = $"/orders/{order.Id}/contract/form"
+            };
+
+            return BaseResponse<GenerateContractFromChatResponseDto>.Success(dto, "تم إنشاء الطلب بنجاح. يمكنك الآن تعبئة نموذج العقد.");
+        }
     }
 }

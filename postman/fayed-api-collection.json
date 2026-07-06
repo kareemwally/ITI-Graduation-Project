@@ -1157,6 +1157,21 @@
             },
             "description": "تحديث حالة محادثة: Open | Closed | Archived."
           }
+        },
+        {
+          "name": "Generate Contract from Chat",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/chats/{{chatId}}/generate-contract",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats", "{{chatId}}", "generate-contract"]
+            },
+            "description": "(المشتري فقط) ينشئ طلباً جديداً من المحادثة الحالية ويوجّه المستخدم إلى نموذج العقد.\n\n**الاستجابة:**\n```json\n{\n  \"orderId\": 42,\n  \"chatId\": 10,\n  \"redirectUrl\": \"/orders/42/contract/form\"\n}\n```\n\n**التنقل:** وجّه المستخدم إلى `/orders/{orderId}/contract/form` لتعبئة العقد."
+          }
         }
       ]
     },
