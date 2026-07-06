@@ -13,5 +13,6 @@ namespace BLL.Managers
         Task<BaseResponse<PaymentSummaryDto>> GetPaymentSummaryAsync(int orderId, int currentUserId);
         Task<BaseResponse<PaymentResponseDto>> InitiatePaymentAsync(int orderId, int currentUserId);
         Task<BaseResponse<bool>> ConfirmPaymentCallbackAsync(int orderId, string paymentStatus);
+        Task<BaseResponse<PaymentChargeResponseDto>> ProcessDirectPaymentAsync(int orderId, int currentUserId, PaymentRequestDto dto);
     }
 }

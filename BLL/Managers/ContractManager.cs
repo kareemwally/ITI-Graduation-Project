@@ -225,6 +225,78 @@ namespace BLL.Managers
             if (paymentStatus != "completed")
                 return BaseResponse<bool>.Failure("فشلت عملية الدفع. يرجى المحاولة مرة أخرى.");
 
+            await CompletePaymentAsync(order);
+
+            return BaseResponse<bool>.Success(true, "تم دفع العربون بنجاح. العقد ساري المفعول.");
+        }
+
+        public async Task<BaseResponse<PaymentChargeResponseDto>> ProcessDirectPaymentAsync(
+            int orderId, int currentUserId, PaymentRequestDto dto)
+        {
+            var order = await LoadOrderAsync(orderId, currentUserId);
+
+            if (order.BuyerId != currentUserId)
+                return BaseResponse<PaymentChargeResponseDto>.Failure("You are not the buyer of this order.");
+
+            if (order.Status != OrderStatus.PaymentPending)
+                return BaseResponse<PaymentChargeResponseDto>.Failure("Payment is not available in the current order state.");
+
+            if (order.IsDownPaymentPaid)
+                return BaseResponse<PaymentChargeResponseDto>.Failure("The down payment has already been paid.");
+
+            // Validate amount matches expected down payment
+            var totalPrice = order.AgreedQuantity * order.AgreedPricePerUnit;
+            var expectedAmount = totalPrice * (order.DownPaymentPercentage > 0
+                ? order.DownPaymentPercentage
+                : _settings.DownPaymentPercentage);
+
+            if (Math.Abs(dto.Amount - expectedAmount) > 0.01m)
+                return BaseResponse<PaymentChargeResponseDto>.Failure(
+                    $"Invalid amount. Expected {expectedAmount:F2} EGP, received {dto.Amount:F2} EGP.");
+
+            // Simulate card validation
+            if (!System.Text.RegularExpressions.Regex.IsMatch(dto.CardNumber, @"^\d{16}$"))
+                return BaseResponse<PaymentChargeResponseDto>.Failure("Card number must be exactly 16 digits.");
+
+            if (!IsExpiryDateValid(dto.ExpiryDate))
+                return BaseResponse<PaymentChargeResponseDto>.Failure("Card has expired or the expiry date is invalid.");
+
+            if (!System.Text.RegularExpressions.Regex.IsMatch(dto.CVV, @"^\d{3,4}$"))
+                return BaseResponse<PaymentChargeResponseDto>.Failure("CVV must be 3 or 4 digits.");
+
+            // Simulate bank processing delay
+            await Task.Delay(1000);
+
+            // Generate a simulated transaction ID
+            var transactionId = GenerateSimulatedTransactionId(order.Id);
+
+            // Execute the shared payment completion logic
+            await CompletePaymentAsync(order);
+
+            var listingTitle = order.Listing?.Title ?? string.Empty;
+
+            return BaseResponse<PaymentChargeResponseDto>.Success(
+                new PaymentChargeResponseDto
+                {
+                    Success = true,
+                    Message = $"Down payment of {expectedAmount:F2} EGP has been paid successfully. The contract is now active.",
+                    TransactionId = transactionId,
+                    AmountPaid = expectedAmount,
+                    ContractPdfUrl = order.ContractUrl
+                },
+                "تم دفع العربون بنجاح. العقد ساري المفعول.");
+        }
+
+        // ───────────────────────────── Private ─────────────────────────────
+
+        /// <summary>
+        /// Executes the shared payment completion logic inside a database transaction:
+        /// marks the down payment as paid, updates the order status to InProgress,
+        /// generates and uploads the final contract PDF, and creates a freeze wallet transaction.
+        /// Notifications are sent by the caller.
+        /// </summary>
+        private async Task CompletePaymentAsync(Order order)
+        {
             using var dbTransaction = await _uow.BeginTransactionAsync();
             try
             {
@@ -232,13 +304,11 @@ namespace BLL.Managers
                 order.BuyerSignedAt = DateTime.UtcNow;
                 order.Status = OrderStatus.InProgress;
 
-                // Generate final PDF with all signatures + payment confirmation
                 await GenerateAndUploadContractPdfAsync(order, signedByBuyer: true, signedBySeller: true);
 
                 _uow.Repository<Order>().Update(order);
                 await _uow.SaveChangesAsync();
 
-                // Create wallet freeze transaction
                 var buyerWallet = await _uow.Repository<Wallet>().Query()
                     .FirstOrDefaultAsync(w => w.UserId == order.BuyerId);
 
@@ -280,11 +350,31 @@ namespace BLL.Managers
                 $"تم دفع العربون بنجاح على {listingTitle}. يمكنك متابعة الطلب.",
                 "payment_confirmed",
                 $"/orders/{order.Id}");
-
-            return BaseResponse<bool>.Success(true, "تم دفع العربون بنجاح. العقد ساري المفعول.");
         }
 
-        // ───────────────────────────── Private ─────────────────────────────
+        private static string GenerateSimulatedTransactionId(int orderId)
+        {
+            return $"FYD-TXN-{orderId}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+        }
+
+        private static bool IsExpiryDateValid(string expiryDate)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(expiryDate, @"^\d{2}/\d{2}$"))
+                return false;
+
+            var parts = expiryDate.Split('/');
+            if (!int.TryParse(parts[0], out var month) || !int.TryParse(parts[1], out var year))
+                return false;
+
+            if (month < 1 || month > 12)
+                return false;
+
+            year += 2000;
+            var lastDay = DateTime.DaysInMonth(year, month);
+            var expiry = new DateTime(year, month, lastDay, 23, 59, 59, DateTimeKind.Utc);
+
+            return expiry >= DateTime.UtcNow;
+        }
 
         private async Task<Order> LoadOrderAsync(int orderId, int currentUserId)
         {
