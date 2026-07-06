@@ -26,6 +26,11 @@ namespace Fayed_API.Extensions
             services.AddFluentValidationAutoValidation();
 
             services.AddControllers()
+                .AddJsonOptions(options =>
+                    // Enums bind from / serialize to their names ("Approved", "Published", "Scrap")
+                    // rather than numbers — clearer and safer for the frontend contract.
+                    options.JsonSerializerOptions.Converters.Add(
+                        new System.Text.Json.Serialization.JsonStringEnumConverter()))
                 .ConfigureApiBehaviorOptions(options =>
                 {
                     options.InvalidModelStateResponseFactory = context =>
