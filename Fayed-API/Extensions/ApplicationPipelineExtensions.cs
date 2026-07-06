@@ -1,4 +1,5 @@
-﻿using Fayed_API.Middlewares;
+﻿using DAL.Data;
+using Fayed_API.Middlewares;
 using Fayed_API.Hubs;
 
 namespace Fayed_API.Extensions
@@ -9,16 +10,15 @@ namespace Fayed_API.Extensions
         {
             app.UseMiddleware<ExceptionMiddleware>();
 
-            if (app.Environment.IsDevelopment())
+            // Swagger is exposed in all environments (including production) so the deployed API is
+            // browsable and testable at /swagger.
+            app.UseSwagger();
+            app.UseSwaggerUI(c =>
             {
-                app.UseSwagger();
-                app.UseSwaggerUI(c =>
-                {
-                    c.SwaggerEndpoint("/swagger/v1/swagger.json", "منصة فايد API v1");
-                    c.RoutePrefix = "swagger";
-                    c.DocumentTitle = "منصة فايد - API Documentation";
-                });
-            }
+                c.SwaggerEndpoint("/swagger/v1/swagger.json", "منصة فايد API v1");
+                c.RoutePrefix = "swagger";
+                c.DocumentTitle = "منصة فايد - API Documentation";
+            });
 
             app.UseHttpsRedirection();
             app.UseCors("FrontendCorsPolicy");
@@ -29,6 +29,27 @@ namespace Fayed_API.Extensions
             app.MapControllers();
             app.MapHub<ChatHub>("/hubs/chat");
             app.MapHub<NotificationHub>("/hubs/notifications");
+
+            // Deployment smoke-test endpoints: `/` identifies the running service, `/health` also
+            // verifies database connectivity (503 when the DB is unreachable).
+            app.MapGet("/", () => Results.Ok(new
+            {
+                service = "Fayed API",
+                status = "Running",
+                environment = app.Environment.EnvironmentName,
+                docs = "/swagger",
+                timestampUtc = DateTime.UtcNow
+            }));
+
+            app.MapGet("/health", async (FayedDbContext db) =>
+            {
+                var dbOk = await db.Database.CanConnectAsync();
+                return dbOk
+                    ? Results.Ok(new { status = "Healthy", database = "connected", timestampUtc = DateTime.UtcNow })
+                    : Results.Json(
+                        new { status = "Unhealthy", database = "unreachable", timestampUtc = DateTime.UtcNow },
+                        statusCode: StatusCodes.Status503ServiceUnavailable);
+            });
 
             return app;
         }
