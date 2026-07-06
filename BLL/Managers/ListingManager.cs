@@ -29,6 +29,7 @@ namespace BLL.Managers
             var query = _uow.Repository<Listing>().Query()
                 .AsNoTracking()
                 .Include(l => l.Factory)
+                .Include(l => l.Media)
                 .Where(l => l.Status == ListingStatus.Published);
 
             if (!string.IsNullOrWhiteSpace(filter.Location))
@@ -225,6 +226,7 @@ namespace BLL.Managers
         {
             var entities = await _uow.Repository<Listing>().Query()
                 .AsNoTracking()
+                .Include(l => l.Media)
                 .Where(l => l.Factory.UserId == userId)
                 .OrderByDescending(l => l.CreatedAt)
                 .ToListAsync();

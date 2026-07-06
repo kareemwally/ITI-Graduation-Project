@@ -532,18 +532,19 @@
       {
         "id": 1,
         "title": "بولي إيثيلين عالي الكثافة",
-        "description": "...",
-        "price": 25000,
-        "quantity": 5000,
-        "unit": "كجم",
-        "materialCondition": "New",
+        "factoryAddress": "المنطقة الصناعية، العاشر من رمضان",
         "categoryName": "بلاستيك",
-        "factoryName": "مصنع الأمل",
-        "factoryLogoUrl": "https://...",
-        "media": [
-          { "id": 1, "url": "https://...", "type": "Image" }
-        ],
-        "createdAt": "2026-07-01T10:00:00Z"
+        "materialType": "بولي إيثيلين",
+        "materialCondition": "New",
+        "quantity": 5000,
+        "measureUnit": "كجم",
+        "minPrice": 24000,
+        "maxPrice": 26000,
+        "status": "Published",
+        "createdAt": "2026-07-01T10:00:00Z",
+        "publishedAt": "2026-07-02T10:00:00Z",
+        "expiryDate": "2026-10-01T10:00:00Z",
+        "mainImageUrl": "https://res.cloudinary.com/..."
       }
     ],
     "page": 1,
@@ -557,11 +558,13 @@
 **Frontend UI Instructions:**
 
 1. هذه هي الصفحة الرئيسية للسوق — أنشئ شبكة (Grid) بعرض متجاوب
-2. أضف شريط فلاتر جانبي أو علوي يحتوي على جميع الفلاتر المذكورة
-3. استخدم الترقيم اللانهائي (infinite scroll) أو pagination
-4. **حالة التحميل:** اعرض Grid skeleton (8-12 بطاقة وهمية)
-5. **حالة الخطأ:** اعرض رسالة "حدث خطأ في تحميل الإعلانات" مع زر "إعادة المحاولة"
-6. **حالة فارغة:** اعرض "لا توجد إعلانات متاحة حالياً"
+2. استخدم `mainImageUrl` في كل بطاقة Listing Card كصورة الخلفية الرئيسية (thumbnail)
+   - إذا كان `mainImageUrl = null`، اعرض صورة placeholder افتراضية
+3. أضف شريط فلاتر جانبي أو علوي يحتوي على جميع الفلاتر المذكورة
+4. استخدم الترقيم اللانهائي (infinite scroll) أو pagination
+5. **حالة التحميل:** اعرض Grid skeleton (8-12 بطاقة وهمية)
+6. **حالة الخطأ:** اعرض رسالة "حدث خطأ في تحميل الإعلانات" مع زر "إعادة المحاولة"
+7. **حالة فارغة:** اعرض "لا توجد إعلانات متاحة حالياً"
 7. عند تغيير الفلاتر، أعد تحميل النتائج مع الحفاظ على scroll position
 
 ---
