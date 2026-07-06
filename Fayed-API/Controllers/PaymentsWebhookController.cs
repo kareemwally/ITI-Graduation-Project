@@ -16,24 +16,26 @@ namespace Fayed_API.Controllers
         }
 
         /// <summary>
-        /// استقبال رد الدفع من Paymob (ويب هوك).
+        /// استقبال رد الدفع من Paymob (ويب هوك حقيقي).
         /// </summary>
-        /// <remarks>
-        /// هذه النقطة عامة ولا تتطلب تسجيل الدخول أو أي تفويض لأنها تُستدعى من خدمة Paymob الخارجية.
-        /// يتم تغليف الاستجابة داخل <see cref="BaseResponse{T}"/> حيث T هي <see cref="bool"/>.
-        /// تدعم هذه النقطة مسارين: ويب هوك Paymob الفعلي (<c>webhook</c>) والمحاكاة (<c>simulated-callback</c>) لإعادة التوجيه من الواجهة الأمامية.
-        /// يقوم النظام بتأكيد حالة الدفع وتحديث حالة العقد بناءً على المعاملات المرسلة.
-        /// </remarks>
-        /// <param name="orderId">معرف الطلب المراد تأكيد دفعه.</param>
-        /// <param name="status">حالة الدفع المرسلة من Paymob (مثل completed أو failed).</param>
-        /// <param name="paymobPayload">الحمولة الكاملة المرسلة من Paymob (اختياري).</param>
-        /// <returns>قيمة منطقية تشير إلى نجاح أو فشل معالجة رد الدفع داخل BaseResponse المغلّفة.</returns>
         [HttpPost("webhook")]
-        [HttpPost("simulated-callback")]
-        public async Task<ActionResult<BaseResponse<bool>>> PaymentCallback(
+        public async Task<ActionResult<BaseResponse<bool>>> WebhookCallback(
             [FromQuery] int orderId,
             [FromQuery] string status,
             [FromBody] object? paymobPayload = null)
+        {
+            var response = await _contractManager.ConfirmPaymentCallbackAsync(orderId, status);
+            return StatusCode(response.StatusCode, response);
+        }
+
+        /// <summary>
+        /// رد الدفع المحاكي — يمكن استدعاؤه بـ GET (للتوجيه من المتصفح) أو POST.
+        /// </summary>
+        [HttpGet("simulated-callback")]
+        [HttpPost("simulated-callback")]
+        public async Task<ActionResult<BaseResponse<bool>>> SimulatedCallback(
+            [FromQuery] int orderId,
+            [FromQuery] string status)
         {
             var response = await _contractManager.ConfirmPaymentCallbackAsync(orderId, status);
             return StatusCode(response.StatusCode, response);

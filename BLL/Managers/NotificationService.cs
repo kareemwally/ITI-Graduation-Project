@@ -1,4 +1,6 @@
 ﻿using BLL.Managers.EmailService;
+using BLL.Mapping.Notifications;
+using BLL.Notifications;
 using DAL.Models;
 using DAL.UnitOfWork;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,7 @@ namespace BLL.Managers
     {
         private readonly IUnitOfWork _uow;
         private readonly IEmailService _emailService;
+        private readonly IRealTimeNotifier? _realTimeNotifier;
 
         // Notification types that trigger email sending (high priority)
         private static readonly HashSet<string> _emailNotificationTypes = new()
@@ -34,10 +37,11 @@ namespace BLL.Managers
             "dispute_resolved"
         };
 
-        public NotificationService(IUnitOfWork uow, IEmailService emailService)
+        public NotificationService(IUnitOfWork uow, IEmailService emailService, IRealTimeNotifier? realTimeNotifier = null)
         {
             _uow = uow;
             _emailService = emailService;
+            _realTimeNotifier = realTimeNotifier;
         }
 
         public async Task SendNotificationAsync(int userId, string title, string message, string type, string? relatedLink = null)
@@ -54,6 +58,19 @@ namespace BLL.Managers
             };
 
             await _uow.Repository<Notification>().AddAsync(notification);
+
+            // Send real-time push via SignalR (fire-and-forget — failure won't break the flow)
+            if (_realTimeNotifier != null)
+            {
+                try
+                {
+                    await _realTimeNotifier.SendToUserAsync(userId, notification.ToDto());
+                }
+                catch
+                {
+                    // Real-time push failure should not break the notification
+                }
+            }
 
             // Send email for important notifications
             if (_emailNotificationTypes.Contains(type))

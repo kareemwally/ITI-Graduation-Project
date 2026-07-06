@@ -110,6 +110,9 @@ namespace Fayed_API.Extensions
 
             services.AddHostedService<OrderCompletionBackgroundService>();
 
+            // Real-time notifications via SignalR
+            services.AddScoped<BLL.Notifications.IRealTimeNotifier, RealTimeNotifier>();
+
             // ===== Strongly-typed Options with startup validation =====
             services.AddOptions<GeneralSettings>()
                 .Bind(configuration.GetSection("GeneralSettings"))
