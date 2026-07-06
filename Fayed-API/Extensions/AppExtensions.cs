@@ -2,6 +2,7 @@
 using DAL.Helpers;
 using DAL.Models;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace Fayed_API.Extensions
 {
@@ -12,6 +13,13 @@ namespace Fayed_API.Extensions
             using var scope = app.Services.CreateScope();
             var services = scope.ServiceProvider;
             var loggerFactory = services.GetRequiredService<ILoggerFactory>();
+
+            // Apply any pending migrations so a fresh deploy (e.g. a new production database) builds
+            // its schema automatically. Idempotent — a no-op when the database is already up to date.
+            // Runs outside the try/catch below so a real schema failure stops startup loudly instead
+            // of leaving the app running against a broken/missing schema.
+            var dbContext = services.GetRequiredService<FayedDbContext>();
+            await dbContext.Database.MigrateAsync();
 
             try
             {
