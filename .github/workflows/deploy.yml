@@ -1,0 +1,63 @@
+name: Deploy to MonsterASP.NET
+
+# Deploys the API to MonsterASP whenever main is updated (or run manually).
+# Configuration & secrets are documented in docs/DEPLOYMENT.md.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: windows-latest   # required: MonsterASP Web Deploy uses Windows msdeploy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish (Release)
+        run: dotnet publish Fayed-API/Fayed-API.csproj -c Release -o "${{ github.workspace }}/publish"
+
+      # Injects the real settings as appsettings.Production.json (merged over appsettings.json at
+      # runtime). Only the secret keys are written here; non-secret config stays in appsettings.json.
+      - name: Write production configuration from secrets
+        shell: pwsh
+        run: |
+          $config = [ordered]@{
+            ConnectionStrings = @{ DefaultConnection = "${{ secrets.DB_CONNECTION }}" }
+            GeneralSettings   = @{ FrontendUrl = "${{ secrets.FRONTEND_URL }}" }
+            JwtSettings       = @{ SecretKey = "${{ secrets.JWT_SECRET_KEY }}" }
+            EmailSettings     = @{
+              Username = "${{ secrets.EMAIL_USERNAME }}"
+              Password = "${{ secrets.EMAIL_PASSWORD }}"
+            }
+            Cloudinary        = @{
+              CloudName = "${{ secrets.CLOUDINARY_CLOUD_NAME }}"
+              ApiKey    = "${{ secrets.CLOUDINARY_API_KEY }}"
+              ApiSecret = "${{ secrets.CLOUDINARY_API_SECRET }}"
+            }
+            Ai                = @{ ItiGateway = @{ ApiKey = "${{ secrets.ITI_GATEWAY_API_KEY }}" } }
+            # Paymob is [Required] with ValidateOnStart, so it must be non-empty even when unused.
+            # Set PAYMOB_* secrets and add "UsePaymob=true" here only if you enable real payments.
+            PaymobSettings    = @{
+              ApiKey        = "placeholder"
+              IntegrationId = "placeholder"
+              IframeId      = "placeholder"
+              HmacSecret    = "placeholder"
+            }
+          }
+          $config | ConvertTo-Json -Depth 8 |
+            Set-Content -Path "${{ github.workspace }}/publish/appsettings.Production.json" -Encoding UTF8
+
+      - name: Deploy to MonsterASP.NET
+        uses: rasmusbuchholdt/simply-web-deploy@2.1.0
+        with:
+          website-name: ${{ secrets.WEBSITE_NAME }}
+          server-computer-name: ${{ secrets.SERVER_COMPUTER_NAME }}
+          server-username: ${{ secrets.SERVER_USERNAME }}
+          server-password: ${{ secrets.SERVER_PASSWORD }}
+          source-path: '${{ github.workspace }}\publish'
