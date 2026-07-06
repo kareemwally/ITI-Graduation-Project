@@ -1,6 +1,7 @@
 ﻿using BLL.DTOs.Common;
 using BLL.DTOs.Listings;
 using BLL.Managers;
+using BLL.Managers.AiManager;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -12,10 +13,30 @@ namespace Fayed_API.Controllers
     public class ListingsController : ControllerBase
     {
         private readonly IListingManager _listingManager;
+        private readonly ISmartSearchManager _smartSearchManager;
 
-        public ListingsController(IListingManager listingManager)
+        public ListingsController(IListingManager listingManager, ISmartSearchManager smartSearchManager)
         {
             _listingManager = listingManager;
+            _smartSearchManager = smartSearchManager;
+        }
+
+        /// <summary>
+        /// البحث الذكي: يحوّل وصفاً نصياً (عربي/إنجليزي) لما يريد المشتري شراءه إلى فلاتر منظّمة
+        /// عبر الذكاء الاصطناعي، ثم ينفّذ البحث الكلاسيكي ويسجّل المحاولة في AISearchLogs.
+        /// </summary>
+        [HttpPost("smart-search")]
+        public async Task<IActionResult> SmartSearch([FromBody] SmartSearchRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request?.Query))
+                return BadRequest(BaseResponse.Failure("مطلوب نص للبحث.", statusCode: 400));
+
+            var userId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid)
+                ? uid
+                : (int?)null;
+
+            var results = await _smartSearchManager.SmartSearchAsync(request.Query, userId);
+            return Ok(BaseResponse<PagedResult<ListingDto>>.Success(results, "تم تنفيذ البحث الذكي بنجاح."));
         }
 
         /// <summary>
