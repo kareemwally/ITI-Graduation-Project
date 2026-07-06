@@ -1010,9 +1010,9 @@
           }
         },
         {
-          "name": "Simulated Callback",
+          "name": "Simulated Callback (GET)",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [],
             "url": {
               "raw": "{{base_url}}/api/payments/simulated-callback?orderId={{orderId}}&status=completed",
@@ -1023,7 +1023,28 @@
                 { "key": "status", "value": "completed" }
               ]
             },
-            "description": "مسار المحاكاة لإعادة التوجيه من الواجهة الأمامية في وضع التطوير.\n\nفي الإنتاج، يتم استبدال هذا بـ Paymob webhook الفعلي."
+            "description": "مسار المحاكاة — يُستدعى من المتصفح (GET) بعد توجيه المستخدم من صفحة الدفع.\n\nيؤكد الدفع ويحوِّل حالة الطلب من PaymentPending إلى InProgress."
+          }
+        },
+        {
+          "name": "Charge (Direct Card Payment)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardHolderName\": \"Ahmed Mohamed\",\n  \"cardNumber\": \"4111111111111111\",\n  \"expiryDate\": \"12/28\",\n  \"cvv\": \"123\",\n  \"amount\": 1500.00\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/payments/charge/{{orderId}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "payments", "charge", "{{orderId}}"]
+            },
+            "description": "يقوم المشتري بإدخال بيانات البطاقة مباشرة في الواجهة الأمامية وإرسالها إلى هذا الـ endpoint.\n\n**التحقق:**\n- CardNumber: 16 رقمًا\n- ExpiryDate: MM/yy ولم تنتهِ الصلاحية\n- CVV: 3-4 أرقام\n- Amount: يطابق العربون المطلوب\n\n**عند النجاح:**\n- حالة الطلب ← InProgress\n- TransactionId ← FYD-TXN-{orderId}-{timestamp}\n- ContractPdfUrl ← رابط PDF العقد الموقع على Cloudinary\n- إشعار فوري (SignalR) + إيميل للبائع والمشتري"
           }
         }
       ]
