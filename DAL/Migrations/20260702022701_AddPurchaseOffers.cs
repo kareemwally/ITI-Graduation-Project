@@ -26,6 +26,7 @@ namespace DAL.Migrations
                     OrderId = table.Column<int>(type: "int", nullable: false),
                     RaisedById = table.Column<int>(type: "int", nullable: false),
                     MediatorId = table.Column<int>(type: "int", nullable: true),
+                    Title = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     Reason = table.Column<int>(type: "int", nullable: false),
                     Description = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     ResolutionNotes = table.Column<string>(type: "nvarchar(max)", nullable: true),
