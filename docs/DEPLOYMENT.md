@@ -19,7 +19,7 @@ In MonsterASP: your website → **Web Deploy** (publish settings). Copy the valu
 | Secret name | Value |
 |---|---|
 | `WEBSITE_NAME` | your site name, e.g. `site12345` |
-| `SERVER_COMPUTER_NAME` | the Web Deploy URL, e.g. `https://site12345.siteasp.net:8172/msdeploy.axd?site=site12345` |
+| `SERVER_COMPUTER_NAME` | scheme + host + port **only**, e.g. `https://site12345.siteasp.net:8172` — do **not** append `/msdeploy.axd?site=...`; the deploy action adds that itself, and a full URL here causes `ERROR_USER_UNAUTHORIZED (401)` |
 | `SERVER_USERNAME` | Web Deploy username |
 | `SERVER_PASSWORD` | Web Deploy password |
 
