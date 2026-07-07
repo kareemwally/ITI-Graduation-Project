@@ -50,14 +50,21 @@ namespace Fayed_API.Extensions
             services.AddSignalR();
 
             // CORS
-            var frontendUrl = configuration["FrontendUrl"] ?? configuration["GeneralSettings:FrontendUrl"] ?? "https://fayed-frontend.vercel.app";
+            // ===== CORS Configuration (Fixed for Preflight & Production) =====
+            var allowedOrigins = new[]
+                        {
+                "https://fayed-frontend.vercel.app",
+                "http://localhost:4200",
+                "https://localhost:3000"
+            };
+
             services.AddCors(options =>
             {
                 options.AddPolicy("FrontendCorsPolicy", policy =>
-                    policy.WithOrigins(frontendUrl)
+                    policy.WithOrigins(allowedOrigins) // بيسمح بكل الروابط دي صراحة
                           .AllowAnyHeader()
                           .AllowAnyMethod()
-                          .AllowCredentials());
+                          .AllowCredentials()); // متوافقة تماماً لأننا محددين الـ Origins صراحة مش حاطين *
             });
 
             // Rate limiting
