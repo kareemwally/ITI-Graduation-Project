@@ -6,6 +6,7 @@
         public int PageSize { get; set; } = 12;
 
         public string? Location { get; set; }
+        public string? MaterialType { get; set; }
         public int? CategoryId { get; set; }
         public string? CustomCategory { get; set; }
         public decimal? MinQuantity { get; set; }

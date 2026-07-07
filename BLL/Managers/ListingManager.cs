@@ -41,6 +41,9 @@ namespace BLL.Managers
             if (!string.IsNullOrWhiteSpace(filter.CustomCategory))
                 query = query.Where(l => l.CustomCatName != null && l.CustomCatName.Contains(filter.CustomCategory));
 
+            if (!string.IsNullOrWhiteSpace(filter.MaterialType))
+                query = query.Where(l => l.MaterialType.Contains(filter.MaterialType));
+
             if (filter.MinQuantity is not null)
                 query = query.Where(l => l.Quantity >= filter.MinQuantity);
 
