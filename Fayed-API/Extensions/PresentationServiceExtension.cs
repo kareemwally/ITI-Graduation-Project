@@ -7,6 +7,7 @@ using Fayed_API.Services;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -143,6 +144,13 @@ namespace Fayed_API.Extensions
                 .Bind(configuration.GetSection("PaymobSettings"))
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
+
+            // ===== Data Protection (persist keys across restarts) =====
+            services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "fayed-keys")))
+                .SetApplicationName("Fayed");
 
             // ===== Identity =====
             services.AddIdentity<User, IdentityRole<int>>(options =>
