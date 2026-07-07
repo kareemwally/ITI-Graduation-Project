@@ -21,8 +21,13 @@ namespace Fayed_API.Extensions
             });
 
             app.UseHttpsRedirection();
+
+            // 🌟 الحل السحري هنا: تحديد المسارات أولاً قبل تفعيل سياسة الـ CORS والـ Rate Limiter
+            app.UseRouting();
+
             app.UseCors("FrontendCorsPolicy");
             app.UseRateLimiter();
+
             app.UseAuthentication();
             app.UseAuthorization();
 
