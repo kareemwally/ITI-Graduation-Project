@@ -50,7 +50,7 @@ namespace Fayed_API.Extensions
             services.AddSignalR();
 
             // CORS
-            var frontendUrl = configuration["FrontendUrl"] ?? "https://fayedplatform.com";
+            var frontendUrl = configuration["FrontendUrl"] ?? configuration["GeneralSettings:FrontendUrl"] ?? "https://fayed-frontend.vercel.app";
             services.AddCors(options =>
             {
                 options.AddPolicy("FrontendCorsPolicy", policy =>
