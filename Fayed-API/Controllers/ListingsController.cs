@@ -26,6 +26,7 @@ namespace Fayed_API.Controllers
         /// عبر الذكاء الاصطناعي، ثم ينفّذ البحث الكلاسيكي ويسجّل المحاولة في AISearchLogs.
         /// </summary>
         [HttpPost("smart-search")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("ai-search")]
         public async Task<IActionResult> SmartSearch([FromBody] SmartSearchRequest request)
         {
             if (string.IsNullOrWhiteSpace(request?.Query))
