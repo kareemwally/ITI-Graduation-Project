@@ -1,9 +1,17 @@
 # دليل تكامل الواجهة الأمامية — منصة فايد
 ## Frontend Integration & API Directory Guide
 
-> **النسخة:** 1.0  
+> **النسخة:** 1.1  
 > **آخر تحديث:** يوليو 2026  
 > **الهدف:** هذا المستند هو العقد التقني الرسمي بين فريق الباك إند وفريق الفرونت إند. يشرح كل endpoint في النظام وكيفية استخدامه من الواجهة الأمامية.
+
+> **⚠️ أهم تغييرات النسخة 1.1:**
+> 1. `simulated-callback` أصبح يتطلب تسجيل دخول (Bearer Token) والمشتري صاحب الطلب فقط — راجع §9.3
+> 2. endpoints المستندات (`/api/documents`) أصبحت تتطلب تسجيل دخول وملكية المصنع — راجع §13
+> 3. البحث الذكي أصبح له حد معدل طلبات (10/دقيقة) — راجع §4.1
+> 4. تفاصيل KYB للأدمن أصبحت ترجع بيانات تسجيل صاحب الطلب كاملة — راجع §16.3
+> 5. قرار KYB أصبح يغيّر حالة حساب المستخدم نفسه (`Pending → Verified/Rejected`) ويرسل إشعاراً + إيميلاً لصاحب الطلب — راجع §16.4
+> 6. حدث جديد على Hub المحادثات: `ChatListUpdated` — راجع §17.2
 
 ---
 
@@ -461,7 +469,7 @@
 **شرح العمل:**  
 يستخدم الذكاء الاصطناعي لتحويل وصف نصي (مثلاً "عاوز 5 أطنان بولي إيثيلين من مصنع في العاشر") إلى فلاتر بحث منظمة ثم يعرض النتائج.
 
-**المصادقة:** ❌ — عام
+**المصادقة:** ❌ — عام (مع تحديد معدل الطلبات بـ 10/دقيقة لكل IP — عند التجاوز يرجع `429 Too Many Requests`)
 
 **Request Payload:**
 
@@ -495,6 +503,7 @@
 3. أظهر الـ results في شبكة (grid) مثل نتائج البحث العادية
 4. إذا كانت النتائج فارغة، اعرض رسالة "لم نجد نتائج، حاول بصياغة مختلفة"
 5. **ملاحظة:** هذا الـ endpoint يستخدم AI وقد يستغرق 2-5 ثوانٍ — أظهر loading spinner
+6. **عند استلام `429`:** اعرض رسالة "محاولات بحث كثيرة، انتظر دقيقة وحاول مرة أخرى"
 
 ---
 
@@ -1005,9 +1014,8 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 
 **Frontend UI Instructions:**
 
-1. بعد استلام الـ `paymentUrl`، وجّه المستخدم إلى هذا الرابط مباشرة
-2. الرابط سينتقل تلقائياً إلى `GET /api/payments/simulated-callback` ويؤكد الدفع
-3. للمزيد من التحكم، استخدم `POST /api/payments/charge/{orderId}` بدلاً من هذه الطريقة
+1. **⚠️ تغيير مهم (v1.1):** لا توجّه المتصفح إلى `paymentUrl` مباشرة — الـ callback أصبح يتطلب Bearer Token (راجع §9.3). استدعِ الرابط عبر `fetch`/`HttpClient` مع هيدر `Authorization`
+2. للمزيد من التحكم، استخدم `POST /api/payments/charge/{orderId}` بدلاً من هذه الطريقة — **وهي الطريقة المُوصى بها**
 
 ---
 
@@ -1087,14 +1095,29 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 
 ---
 
-#### 9.2 Webhook Paymob — `POST /api/payments/webhook?orderId={id}&status=completed`
+#### 9.2 Webhook Paymob — `POST /api/payments/webhook?orderId={id}&status=completed&hmac={signature}`
 
-**المصادقة:** ❌ — عام (يتم استدعاؤه من Paymob)
+**شرح العمل:**  
+يستقبل رد الدفع من بوابة Paymob الحقيقية. **لا يخص الواجهة الأمامية** — يُستدعى من خوادم Paymob فقط.
 
-#### 9.3 Simulated Callback — `GET /api/payments/simulated-callback?orderId={id}&status=completed`
+**المصادقة:** ❌ — عام، لكن محمي بطبقتين:
+1. لا يعمل إلا عند تفعيل `UsePaymob` في إعدادات السيرفر (مطفأ حالياً — الدفع كله محاكاة) — وإلا يرجع `403`
+2. يتحقق من توقيع HMAC-SHA512 في الـ query parameter `hmac` قبل تنفيذ أي شيء — التوقيع غير الصحيح يرجع `403`
 
-**المصادقة:** ❌ — عام  
-**ملاحظة:** هذا الـ endpoint يستقبل GET (للتوجيه من المتصفح) أو POST. يُستخدم كـ fallback للطريقة القديمة.
+#### 9.3 Simulated Callback — `GET|POST /api/payments/simulated-callback?orderId={id}&status=completed`
+
+**المصادقة:** ✅ Bearer Token — **المشتري صاحب الطلب فقط** *(تغيير في v1.1 — كان عاماً)*
+
+**شرح العمل:**  
+يؤكد دفع العربون في وضع المحاكاة. القيود:
+- المستخدم المسجّل دخوله يجب أن يكون **مشتري الطلب نفسه** — غير ذلك يرجع `403`
+- إذا كان العربون مدفوعاً بالفعل، يرجع فشلاً برسالة "تم دفع العربون لهذا الطلب بالفعل"
+- معطّل تماماً (يرجع `403`) إذا كانت بوابة Paymob الحقيقية مفعّلة
+
+**Frontend UI Instructions:**
+
+1. **لا تستخدم redirect من المتصفح** — استدعِ الرابط عبر `fetch`/`HttpClient` مع هيدر `Authorization: Bearer {token}`
+2. الطريقة المُوصى بها تظل `POST /api/payments/charge/{orderId}` (§9.1)
 
 ---
 
@@ -1275,19 +1298,47 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 ## 📁 المستندات (Documents)
 
 ### BASE URL: `/api/documents`
+### المصادقة: ✅ — جميع الـ endpoints تتطلب Bearer Token *(تغيير في v1.1 — كانت عامة)*
+
+> **⚠️ قاعدة الملكية:** مستندات KYB حساسة (سجل تجاري، بطاقة ضريبية، رقم قومي). لا يستطيع رفعها أو عرضها إلا **صاحب المصنع نفسه** أو **الأدمن**. أي مستخدم آخر يستلم `403` برسالة "You do not own this factory."
 
 ---
 
 #### 13.1 رفع مستند KYB — `POST /api/documents/factories/{factoryId}`
 
+**المصادقة:** ✅ Bearer Token  
+**الصلاحية:** صاحب المصنع أو Admin
+
 **Request Payload:** `multipart/form-data`
 
 | الحقل | النوع | إجباري |
 |-------|-------|--------|
-| `file` | `file` | ✅ (≤20MB) |
+| `file` | `file` | ✅ (≤20MB — الأنواع المسموحة: JPG/JPEG/PNG/WEBP/PDF) |
 | `documentType` | `string` | ✅ (مثل `CommercialRegistry`, `TaxCard`, `NationalId`) |
 
 #### 13.2 قائمة مستندات المصنع — `GET /api/documents/factories/{factoryId}`
+
+**المصادقة:** ✅ Bearer Token  
+**الصلاحية:** صاحب المصنع أو Admin
+
+**Success Response (200 OK):** *(تغيير في v1.1 — الاستجابة أصبحت مغلّفة داخل `BaseResponse`)*
+
+```json
+{
+  "statusCode": 200,
+  "isSuccess": true,
+  "message": "Documents retrieved.",
+  "data": [
+    {
+      "id": 7,
+      "factoryId": 10,
+      "documentType": "CommercialRegistry",
+      "fileUrl": "https://res.cloudinary.com/...",
+      "uploadedAt": "2026-07-01T10:00:00Z"
+    }
+  ]
+}
+```
 
 ---
 
@@ -1322,6 +1373,8 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 }
 ```
 
+> **ملاحظة (v1.1):** هذه النقطة أصبحت مطابقة تماماً في تأثيرها لـ §16.4 — القرار يغيّر حالة المصنع **وحساب المستخدم** معاً (`Pending → Verified/Rejected`)، يرسل إشعاراً + إيميلاً لصاحب الطلب، ويرفض الحالات المحسومة مسبقاً بـ `409`. استخدم أياً من النقطتين حسب شاشة الأدمن.
+
 ---
 
 ## 📊 لوحة التحكم (Dashboard)
@@ -1348,9 +1401,99 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 
 #### 16.2 طلبات KYB المعلقة — `GET /api/admin/pending-kyb`
 
+**شرح العمل:**  
+يعرض جميع طلبات توثيق المصانع التي لم يُتخذ فيها قرار بعد (تُفتح تلقائياً عند تسجيل أي مصنع جديد). *(تغيير في v1.1: القائمة أصبحت تشمل كل الحالات غير المحسومة — سابقاً كانت طلبات التسجيل الجديدة لا تظهر أبداً بسبب عدم تطابق الحالات.)*
+
+**Success Response (200 OK):**
+
+```json
+{
+  "statusCode": 200,
+  "isSuccess": true,
+  "message": "تم استرجاع طلبات التوثيق المعلقة بنجاح.",
+  "data": [
+    {
+      "caseId": 15,
+      "requestNumber": "REQ-15",
+      "companyName": "مصنع الأمل للبلاستيك",
+      "commercialRegistryNo": "CR-2026-12345",
+      "taxCardNo": "TC-2026-67890",
+      "submittedDate": "2026-07-08",
+      "applicantName": "أحمد محمد حسن",
+      "applicantEmail": "factory@example.com"
+    }
+  ]
+}
+```
+
+**Frontend UI Instructions:**
+
+1. صفحة `/admin/kyb` — اعرض جدولاً بالطلبات المعلقة مع زر "مراجعة" لكل صف
+2. زر "مراجعة" يفتح صفحة التفاصيل باستخدام `caseId`
+3. **حالة فارغة:** "لا توجد طلبات توثيق معلقة 🎉"
+
+---
+
 #### 16.3 تفاصيل طلب KYB — `GET /api/admin/kyb-details/{caseId}`
 
+**شرح العمل:**  
+شاشة المراجعة الكاملة للأدمن: بيانات تسجيل صاحب الطلب كما هي محفوظة في قاعدة البيانات، بيانات المصنع، جميع المستندات المرفوعة (KYB وغيرها)، ونتائج فحص الذكاء الاصطناعي — كل ما يحتاجه الأدمن لاتخاذ القرار في مكان واحد. *(تغيير في v1.1: أُضيفت بيانات تسجيل صاحب الطلب `applicant*` وحالة الحالة `caseStatus`.)*
+
+**Success Response (200 OK):**
+
+```json
+{
+  "statusCode": 200,
+  "isSuccess": true,
+  "message": "تم استرجاع تفاصيل المستندات بنجاح.",
+  "data": {
+    "caseId": 15,
+    "caseStatus": "UnderReview",
+    "submittedAt": "2026-07-08 09:30",
+
+    "applicantUserId": 42,
+    "applicantName": "أحمد محمد حسن",
+    "applicantEmail": "factory@example.com",
+    "applicantPhone": "01001234567",
+    "applicantNationalId": "29001011200345",
+    "applicantRegisteredAt": "2026-07-08 09:25",
+    "applicantStatus": "Pending",
+
+    "companyName": "مصنع الأمل للبلاستيك",
+    "commercialRegistryNo": "CR-2026-12345",
+    "taxCardNo": "TC-2026-67890",
+    "address": "المنطقة الصناعية، العاشر من رمضان",
+    "sector": "بلاستيك",
+    "documents": [
+      { "documentType": "CommercialRegistry", "fileUrl": "https://res.cloudinary.com/..." },
+      { "documentType": "TaxCard", "fileUrl": "https://res.cloudinary.com/..." },
+      { "documentType": "NationalId", "fileUrl": "https://res.cloudinary.com/..." },
+      { "documentType": "SelfieWithId", "fileUrl": "https://res.cloudinary.com/..." }
+    ],
+    "aiConfidenceScore": 0.87,
+    "aiRecommendation": "Approve",
+    "aiMismatches": null
+  }
+}
+```
+
+**Frontend UI Instructions:**
+
+1. قسّم الشاشة إلى 4 أقسام: **بيانات صاحب الطلب** (الحقول `applicant*`)، **بيانات المصنع**، **المستندات**، **نتيجة الـ AI**
+2. اعرض المستندات كمعرض صور مصغّرة — الضغط على أي مستند يفتحه بالحجم الكامل في lightbox أو نافذة جديدة
+3. اعرض `aiConfidenceScore` كنسبة مئوية (مثلاً 87%) مع لون حسب `aiRecommendation`:
+   - `Approve`: أخضر — `Review`: أصفر — `Reject`: أحمر
+4. إذا كان `aiMismatches` موجوداً (JSON)، اعرض التحذيرات بجانب الحقول المتضاربة
+5. في الأسفل: زر "موافقة" (أخضر) وزر "رفض" (أحمر) — يستدعيان §16.4
+
+---
+
 #### 16.4 قرار KYB — `POST /api/admin/kyb-decision/{caseId}`
+
+**شرح العمل:**  
+القرار النهائي للأدمن. عند الموافقة تتحول حالة المصنع **وحساب المستخدم نفسه** من `Pending` إلى `Verified`، وعند الرفض إلى `Rejected` — ويُرسَل إشعار داخل المنصة + إيميل لصاحب الطلب في الحالتين. يُسجَّل القرار في سجل التدقيق (AuditLog). *(تغيير في v1.1: سابقاً كانت حالة المصنع فقط هي التي تتغير، وكان حساب المستخدم يظل `Pending` للأبد ولا يصل أي إشعار.)*
+
+**Request Payload:**
 
 ```json
 {
@@ -1358,6 +1501,35 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
   "rejectionReason": null
 }
 ```
+
+| الحقل | النوع | إجباري | الشرح |
+|-------|-------|--------|-------|
+| `isApproved` | `bool` | ✅ | `true` موافقة / `false` رفض |
+| `rejectionReason` | `string?` | عند الرفض فقط | سبب الرفض — **إجباري إذا `isApproved = false`** (يرجع `400` بدونه) |
+
+**Success Response (200 OK):**
+
+```json
+{
+  "statusCode": 200,
+  "isSuccess": true,
+  "message": "تم توثيق المصنع بنجاح."
+}
+```
+
+**حالات الفشل:**
+
+| الحالة | الرد |
+|--------|------|
+| الحالة محسومة مسبقاً | `isSuccess: false` — "تم اتخاذ قرار مسبق في هذا الطلب." |
+| رفض بدون سبب | `400` — "يجب كتابة سبب الرفض." |
+
+**Frontend UI Instructions:**
+
+1. زر "موافقة" يفتح modal تأكيد: "هل أنت متأكد من توثيق هذا المصنع؟"
+2. زر "رفض" يفتح modal به textarea **إجباري** لكتابة سبب الرفض (سيظهر السبب لصاحب الطلب في الإشعار والإيميل)
+3. **عند النجاح:** اعرض Toast أخضر وارجع إلى قائمة `/admin/kyb` — الطلب سيختفي من القائمة تلقائياً
+4. صاحب الطلب سيستلم إشعار `account_verified` أو `account_rejected` فورياً عبر SignalR + إيميل
 
 #### 16.5 إدارة المستخدمين — `GET /api/admin/users?search=&onlySuspended=false`
 
@@ -1523,6 +1695,7 @@ wss://{base_url}/hubs/chat?access_token={jwt_token}
 | اسم الحدث | الباي لود | الشرح |
 |-----------|-----------|-------|
 | `NewMessage` | `MessageDto` | رسالة جديدة في المحادثة (يجب الانضمام إلى `chat_{chatId}` أولاً) |
+| `ChatListUpdated` | `{ chatId, lastMessage }` | *(جديد في v1.1)* يصل للطرف الآخر على مجموعته `user_{userId}` عند وصول رسالة جديدة — حتى لو لم يكن داخل غرفة المحادثة. استخدمه لتحديث قائمة المحادثات وعداد الرسائل غير المقروءة |
 
 **MessageDto:**
 
@@ -1548,13 +1721,19 @@ const connection = new signalR.HubConnectionBuilder()
   .withAutomaticReconnect()
   .build();
 
-// استمع للرسائل الجديدة
+// استمع للرسائل الجديدة (داخل غرفة المحادثة المفتوحة)
 connection.on("NewMessage", (message) => {
   if (currentChatId === message.chatId) {
     addMessageToChat(message);
   } else {
     showChatNotification(message);
   }
+});
+
+// (جديد في v1.1) يصل حتى لو لم تكن داخل الغرفة — حدّث قائمة المحادثات والعداد
+connection.on("ChatListUpdated", (payload) => {
+  refreshChatListItem(payload.chatId, payload.lastMessage);
+  incrementUnreadBadge(payload.chatId);
 });
 
 // انضم لغرفة المحادثة عند فتحها

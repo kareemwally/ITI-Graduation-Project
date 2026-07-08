@@ -26,9 +26,10 @@ namespace Fayed_API.Services
 
         public async Task SendMessageToChatAsync(int chatId, object message)
         {
+            // "NewMessage" is the event name documented in docs/api-integration-guide.md §17.2.
             await _chatHub.Clients
                 .Group($"chat_{chatId}")
-                .SendAsync("ReceiveMessage", message);
+                .SendAsync("NewMessage", message);
         }
 
         public async Task NotifyChatListChangedAsync(int userId, object payload)
