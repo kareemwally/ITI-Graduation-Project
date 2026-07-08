@@ -1,6 +1,7 @@
 ﻿using BLL.DTOs.Chat;
 using BLL.DTOs.Common;
 using BLL.Mapping.Chat;
+using BLL.Notifications;
 using DAL.Models;
 using DAL.Models.Enums;
 using DAL.Models.ExceptionModels;
@@ -12,10 +13,12 @@ namespace BLL.Managers
     public class ChatManager : IChatManager
     {
         private readonly IUnitOfWork _uow;
+        private readonly IRealTimeNotifier? _realTimeNotifier;
 
-        public ChatManager(IUnitOfWork uow)
+        public ChatManager(IUnitOfWork uow, IRealTimeNotifier? realTimeNotifier = null)
         {
             _uow = uow;
+            _realTimeNotifier = realTimeNotifier;
         }
 
         public async Task<BaseResponse<List<ChatDto>>> GetMyChatsAsync(int currentUserId)
@@ -139,6 +142,23 @@ namespace BLL.Managers
 
             var sender = await _uow.Repository<User>().GetByIdAsync(currentUserId);
             var dtoResult = message.ToDto(sender?.Name ?? "Unknown");
+
+            // Real-time delivery (fire-and-forget — a SignalR failure must not fail the send)
+            if (_realTimeNotifier != null)
+            {
+                try
+                {
+                    await _realTimeNotifier.SendMessageToChatAsync(chatId, dtoResult);
+
+                    var recipientId = chat.BuyerId == currentUserId ? chat.SellerId : chat.BuyerId;
+                    await _realTimeNotifier.NotifyChatListChangedAsync(
+                        recipientId, new { chatId, lastMessage = dtoResult });
+                }
+                catch
+                {
+                    // The message is already persisted; the recipient will see it on next fetch.
+                }
+            }
 
             return BaseResponse<MessageDto>.Success(dtoResult, "تم إرسال الرسالة.");
         }
