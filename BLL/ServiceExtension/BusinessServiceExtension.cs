@@ -30,6 +30,7 @@ namespace BLL.ServiceExtension
 
             services.AddScoped<ICategoryManager, CategoryManager>();
             services.AddScoped<IListingManager, ListingManager>();
+            services.AddScoped<Managers.AdminManager.IAdminManager, Managers.AdminManager.AdminManager>();
 
             // Order management
             services.AddScoped<IOfferManager, OfferManager>();
@@ -64,6 +65,9 @@ namespace BLL.ServiceExtension
             services.AddScoped<ISmartSearchManager, SmartSearchManager>();
             services.AddScoped<IVerificationManager, VerificationManager>();
             services.AddScoped<IDocumentManager, DocumentManager>();
+
+            // Demo data reset (admin-only endpoint)
+            services.AddScoped<Seeding.IDemoDataSeeder, Seeding.DemoDataSeeder>();
 
             // Payment service — switch between Simulated and Paymob here
             var usePaymob = configuration.GetValue<bool>("PaymobSettings:UsePaymob");

@@ -12,6 +12,15 @@ namespace BLL.Managers
 {
     public class ListingManager : IListingManager
     {
+        /// <summary>Conversational filler that must never act as a search filter (Arabic + English).</summary>
+        private static readonly HashSet<string> SearchStopWords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "عايز", "عاوز", "عايزة", "محتاج", "محتاجة", "اريد", "أريد", "ابحث", "أبحث", "ابغى",
+            "عن", "في", "من", "على", "الى", "إلى", "او", "أو", "مع", "بسعر", "سعر", "معقول",
+            "مناسب", "رخيص", "كويس", "حاجة", "شوية", "كمية", "اي", "أي", "لو", "سمحت", "ممكن",
+            "need", "want", "looking", "for", "some", "any", "the", "and", "with", "good", "cheap", "price"
+        };
+
         private readonly IUnitOfWork _uow;
         private readonly ICloudinaryService _cloudinaryService; //  حقن السيرفس
 
@@ -36,7 +45,43 @@ namespace BLL.Managers
                 query = query.Where(l => l.Factory.Address.Contains(filter.Location));
 
             if (filter.CategoryId is not null)
-                query = query.Where(l => l.CategoryId == filter.CategoryId);
+            {
+                // Match the category itself OR any of its direct subcategories — searching the
+                // parent ("Metals") must find listings filed under a child ("Steel Scrap").
+                var catId = filter.CategoryId.Value;
+                var childIds = await _uow.Repository<Category>().Query()
+                    .AsNoTracking()
+                    .Where(c => c.ParentId == catId)
+                    .Select(c => c.Id)
+                    .ToListAsync();
+
+                query = childIds.Count == 0
+                    ? query.Where(l => l.CategoryId == catId)
+                    : query.Where(l => l.CategoryId == catId ||
+                                       (l.CategoryId != null && childIds.Contains(l.CategoryId.Value)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                // Token search: every token must appear somewhere in the listing's text fields,
+                // so "برادة حديد" matches "برادة حديد نقي" and "راتنج PVC" matches "PVC راتنج".
+                // Conversational filler ("عايز PET نظيف") is dropped so it can't zero the match.
+                var tokens = filter.SearchTerm
+                    .Split(new[] { ' ', ',', '،', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(t => t.Length >= 2 && !SearchStopWords.Contains(t))
+                    .Distinct()
+                    .Take(6);
+
+                foreach (var token in tokens)
+                {
+                    var t = token;
+                    query = query.Where(l =>
+                        l.Title.Contains(t) ||
+                        l.Description.Contains(t) ||
+                        l.MaterialType.Contains(t) ||
+                        (l.CustomCatName != null && l.CustomCatName.Contains(t)));
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(filter.CustomCategory))
                 query = query.Where(l => l.CustomCatName != null && l.CustomCatName.Contains(filter.CustomCategory));
@@ -242,6 +287,7 @@ namespace BLL.Managers
         {
             var filter = new PublishedListingsFilterDto
             {
+                SearchTerm = searchParams.SearchTerm,
                 CategoryId = searchParams.CategoryId,
                 Location = searchParams.Location,
                 MinQuantity = searchParams.MinQuantity,
@@ -259,6 +305,17 @@ namespace BLL.Managers
             };
 
             var result = await GetPublishedAsync(filter);
+
+            // The AI sometimes guesses a wrong category for an otherwise good text query. When the
+            // combination finds nothing, retry on text alone rather than returning an empty page.
+            if (result.Data!.TotalCount == 0 &&
+                filter.CategoryId is not null &&
+                !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                filter.CategoryId = null;
+                result = await GetPublishedAsync(filter);
+            }
+
             return result.Data!;
         }
     }

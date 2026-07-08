@@ -5,6 +5,8 @@
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 12;
 
+        /// <summary>Free text matched against title, description, material type and custom category.</summary>
+        public string? SearchTerm { get; set; }
         public string? Location { get; set; }
         public string? MaterialType { get; set; }
         public int? CategoryId { get; set; }
