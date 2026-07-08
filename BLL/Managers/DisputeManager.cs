@@ -4,6 +4,7 @@ using DAL.Models;
 using DAL.Models.Enums;
 using DAL.Models.ExceptionModels;
 using DAL.UnitOfWork;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace BLL.Managers
@@ -12,11 +13,16 @@ namespace BLL.Managers
     {
         private readonly IUnitOfWork _uow;
         private readonly INotificationService _notificationService;
+        private readonly UserManager<User> _userManager;
 
-        public DisputeManager(IUnitOfWork uow, INotificationService notificationService)
+        public DisputeManager(
+            IUnitOfWork uow,
+            INotificationService notificationService,
+            UserManager<User> userManager)
         {
             _uow = uow;
             _notificationService = notificationService;
+            _userManager = userManager;
         }
 
         public async Task<BaseResponse<List<DisputeDto>>> GetMyDisputesAsync(int currentUserId)
@@ -117,12 +123,17 @@ namespace BLL.Managers
                 "dispute_filed",
                 $"/disputes/{dispute.Id}");
 
-            await _notificationService.SendNotificationAsync(
-                1, // Admin user ID — placeholder for admin notification
-                "نزاع جديد",
-                $"تم فتح نزاع جديد على الطلب رقم {order.Id} على {listingTitle}. العنوان: {dto.Title}",
-                "dispute_filed",
-                $"/disputes/{dispute.Id}");
+            // Notify every admin (looked up by role — no hardcoded user IDs).
+            var admins = await _userManager.GetUsersInRoleAsync("Admin");
+            foreach (var admin in admins)
+            {
+                await _notificationService.SendNotificationAsync(
+                    admin.Id,
+                    "نزاع جديد",
+                    $"تم فتح نزاع جديد على الطلب رقم {order.Id} على {listingTitle}. العنوان: {dto.Title}",
+                    "dispute_filed",
+                    $"/disputes/{dispute.Id}");
+            }
 
             var resultDto = new DisputeDto
             {

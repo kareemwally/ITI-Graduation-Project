@@ -1,4 +1,5 @@
-﻿using BLL.DTOs.Common;
+﻿using BLL.Contracts;
+using BLL.DTOs.Common;
 using BLL.DTOs.Contracts;
 using BLL.Mapping.Contracts;
 using BLL.Managers.CloudinaryManager;
@@ -8,6 +9,7 @@ using DAL.Models.Enums;
 using DAL.Models.ExceptionModels;
 using DAL.UnitOfWork;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
 
@@ -20,19 +22,22 @@ namespace BLL.Managers
         private readonly IPaymentService _paymentService;
         private readonly ICloudinaryService _cloudinaryService;
         private readonly ContractSettings _settings;
+        private readonly ILogger<ContractManager> _logger;
 
         public ContractManager(
             IUnitOfWork uow,
             INotificationService notificationService,
             IPaymentService paymentService,
             ICloudinaryService cloudinaryService,
-            IOptions<ContractSettings> settings)
+            IOptions<ContractSettings> settings,
+            ILogger<ContractManager> logger)
         {
             _uow = uow;
             _notificationService = notificationService;
             _paymentService = paymentService;
             _cloudinaryService = cloudinaryService;
             _settings = settings.Value;
+            _logger = logger;
         }
 
         public async Task<BaseResponse<ContractFormDto>> GetFormAsync(int orderId, int currentUserId)
@@ -212,7 +217,7 @@ namespace BLL.Managers
             return BaseResponse<PaymentResponseDto>.Success(response, "تم تحويلك إلى بوابة الدفع.");
         }
 
-        public async Task<BaseResponse<bool>> ConfirmPaymentCallbackAsync(int orderId, string paymentStatus)
+        public async Task<BaseResponse<bool>> ConfirmPaymentCallbackAsync(int orderId, string paymentStatus, int? actingUserId = null)
         {
             var order = await _uow.Repository<Order>().Query()
                 .Include(o => o.Buyer)
@@ -221,6 +226,14 @@ namespace BLL.Managers
 
             if (order == null)
                 throw new OrderNotFoundException(orderId);
+
+            // When the confirmation comes from a logged-in user (simulated flow) — as opposed to a
+            // signature-verified gateway webhook — only the order's buyer may confirm the payment.
+            if (actingUserId.HasValue && order.BuyerId != actingUserId.Value)
+                throw new OfferAccessDeniedException();
+
+            if (order.IsDownPaymentPaid)
+                return BaseResponse<bool>.Failure("تم دفع العربون لهذا الطلب بالفعل.");
 
             if (paymentStatus != "completed")
                 return BaseResponse<bool>.Failure("فشلت عملية الدفع. يرجى المحاولة مرة أخرى.");
@@ -411,99 +424,15 @@ namespace BLL.Managers
                 _uow.Repository<Order>().Update(order);
                 await _uow.SaveChangesAsync();
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // PDF generation failure should not block the flow
-                // The contract data is still saved in the database
+                // PDF generation failure should not block the flow —
+                // the contract data is still saved in the database.
+                _logger.LogError(ex, "Failed to generate/upload contract PDF for order {OrderId}.", order.Id);
             }
         }
 
         private static byte[] GenerateContractPdf(Order order, bool signedByBuyer, bool signedBySeller)
-        {
-            // For now, return a minimal valid PDF placeholder.
-            // In production, use QuestPDF to generate a proper Arabic RTL document.
-            return CreateMinimalPdfPlaceholder(order, signedByBuyer, signedBySeller);
-        }
-
-        private static byte[] CreateMinimalPdfPlaceholder(Order order, bool signedByBuyer, bool signedBySeller)
-        {
-            var buyerFactory = order.Buyer.Factory;
-            var sellerFactory = order.Seller.Factory;
-
-            var content = $@"
-                ============================================
-                عقد اتفاقية توريد - منصة فايد
-                ============================================
-                رقم العقد: FYD-{order.Id + 2000}
-                تاريخ الإنشاء: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}
-
-                --- معلومات المشتري ---
-                الاسم: {order.Buyer.Name}
-                المصنع: {buyerFactory?.LegalName ?? "-"}
-                كود المصنع: FYD-{order.Buyer.Id + 2000}
-                الرقم القومي: {order.Buyer.NationalId ?? "-"}
-                السجل التجاري: {buyerFactory?.CommercialRegistryNo ?? "-"}
-                البطاقة الضريبية: {buyerFactory?.TaxCardNo ?? "-"}
-
-                --- معلومات المورد ---
-                الاسم: {order.Seller.Name}
-                المصنع: {sellerFactory?.LegalName ?? "-"}
-                كود المصنع: FYD-{order.Seller.Id + 2000}
-                الرقم القومي: {order.Seller.NationalId ?? "-"}
-                السجل التجاري: {sellerFactory?.CommercialRegistryNo ?? "-"}
-                البطاقة الضريبية: {sellerFactory?.TaxCardNo ?? "-"}
-
-                --- بنود الاتفاق ---
-                الكمية: {order.AgreedQuantity}
-                سعر الوحدة: {order.AgreedPricePerUnit} ج.م
-                الإجمالي: {order.AgreedQuantity * order.AgreedPricePerUnit} ج.م
-                تاريخ التسليم: {order.DeliveryDate:yyyy-MM-dd}
-                عنوان التسليم: {order.DeliveryAddress ?? "-"}
-
-                --- البنود المالية ---
-                نسبة العربون: {order.DownPaymentPercentage * 100}%
-                قيمة العربون: {order.DownPaymentAmount} ج.م
-                عمولة المنصة: {order.PlatformCommission} ج.م
-
-                --- بنود الجزاءات ---
-                {FormatPenaltyClauses(order.ContractTerms)}
-
-                --- التوقيعات ---
-                توقيع المشتري: {(signedByBuyer ? order.Buyer.Name + " - " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") : "--------------------")}
-                توقيع المورد: {(signedBySeller ? order.Seller.Name + " - " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") : "--------------------")}
-
-                تم الإنشاء بواسطة منصة فايد
-            ";
-
-            // Minimal valid PDF (just enough to be a valid PDF for storage purposes)
-            // In production, replace with QuestPDF generated document
-            var pdfBytes = System.Text.Encoding.UTF8.GetBytes(content);
-            return pdfBytes;
-        }
-
-        private static string FormatPenaltyClauses(string? contractTermsJson)
-        {
-            if (string.IsNullOrWhiteSpace(contractTermsJson))
-                return "                (لا توجد بنود جزاءات مسجلة)";
-
-            try
-            {
-                var clauses = JsonSerializer.Deserialize<List<PenaltyClauseDto>>(contractTermsJson);
-                if (clauses == null || clauses.Count == 0)
-                    return "                (لا توجد بنود جزاءات مسجلة)";
-
-                var lines = new List<string>();
-                foreach (var clause in clauses)
-                {
-                    lines.Add($"                {clause.ArabicText}");
-                    lines.Add("");
-                }
-                return string.Join(Environment.NewLine, lines);
-            }
-            catch
-            {
-                return "                (تعذر قراءة بنود الجزاءات)";
-            }
-        }
+            => ContractPdfGenerator.Generate(order, signedByBuyer, signedBySeller);
     }
 }
