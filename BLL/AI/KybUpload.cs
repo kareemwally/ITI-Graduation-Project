@@ -56,10 +56,20 @@ namespace BLL.AI
                 };
             }
 
+            return RasterizePdf(bytes);
+        }
+
+        /// <summary>
+        /// Rasterizes a PDF's first pages to PNG attachments. Used both for direct uploads and for
+        /// documents re-fetched from storage (e.g. Cloudinary) on admin AI re-runs — the gateway's
+        /// vision models reject PDFs outright.
+        /// </summary>
+        public static IReadOnlyList<AiAttachment> RasterizePdf(byte[] pdfBytes)
+        {
             var attachments = new List<AiAttachment>();
             // 150 DPI keeps an A4 page ~1200x1700 px — sharp enough to read, small enough to send.
             foreach (var page in PDFtoImage.Conversion.ToImages(
-                bytes, options: new PDFtoImage.RenderOptions(Dpi: 150)))
+                pdfBytes, options: new PDFtoImage.RenderOptions(Dpi: 150)))
             {
                 using (page)
                 {

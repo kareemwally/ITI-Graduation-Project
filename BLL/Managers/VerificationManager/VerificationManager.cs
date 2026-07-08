@@ -100,13 +100,30 @@ namespace BLL.Managers.Verification
                 return BaseResponse<AiVerificationResultDto>.Failure(
                     "No KYB documents found for this factory.", statusCode: 400);
 
-            // 1. Pull document bytes (best-effort) so the model can read them.
+            // 1. Pull document bytes (best-effort) so the model can read them. Stored PDFs are
+            //    rasterized to PNG pages — the gateway's vision models only accept images.
             var attachments = new List<AiAttachment>();
             foreach (var doc in documents.Take(MaxDocumentsAnalyzed))
             {
                 var attachment = await _documentFetcher.FetchAsync(doc.FileUrl);
-                if (attachment is not null)
+                if (attachment is null)
+                    continue;
+
+                if (attachment.MimeType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        attachments.AddRange(KybUpload.RasterizePdf(Convert.FromBase64String(attachment.Base64Data)));
+                    }
+                    catch
+                    {
+                        // Unreadable/corrupt PDF — skip it rather than fail the whole run.
+                    }
+                }
+                else
+                {
                     attachments.Add(attachment);
+                }
             }
 
             var descriptors = documents.Take(MaxDocumentsAnalyzed)

@@ -35,7 +35,42 @@ namespace BLL.Managers
                 query = query.Where(l => l.Factory.Address.Contains(filter.Location));
 
             if (filter.CategoryId is not null)
-                query = query.Where(l => l.CategoryId == filter.CategoryId);
+            {
+                // Match the category itself OR any of its direct subcategories — searching the
+                // parent ("Metals") must find listings filed under a child ("Steel Scrap").
+                var catId = filter.CategoryId.Value;
+                var childIds = await _uow.Repository<Category>().Query()
+                    .AsNoTracking()
+                    .Where(c => c.ParentId == catId)
+                    .Select(c => c.Id)
+                    .ToListAsync();
+
+                query = childIds.Count == 0
+                    ? query.Where(l => l.CategoryId == catId)
+                    : query.Where(l => l.CategoryId == catId ||
+                                       (l.CategoryId != null && childIds.Contains(l.CategoryId.Value)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                // Token search: every token must appear somewhere in the listing's text fields,
+                // so "برادة حديد" matches "برادة حديد نقي" and "راتنج PVC" matches "PVC راتنج".
+                var tokens = filter.SearchTerm
+                    .Split(new[] { ' ', ',', '،', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(t => t.Length >= 2)
+                    .Distinct()
+                    .Take(6);
+
+                foreach (var token in tokens)
+                {
+                    var t = token;
+                    query = query.Where(l =>
+                        l.Title.Contains(t) ||
+                        l.Description.Contains(t) ||
+                        l.MaterialType.Contains(t) ||
+                        (l.CustomCatName != null && l.CustomCatName.Contains(t)));
+                }
+            }
 
             if (!string.IsNullOrWhiteSpace(filter.CustomCategory))
                 query = query.Where(l => l.CustomCatName != null && l.CustomCatName.Contains(filter.CustomCategory));
@@ -237,6 +272,7 @@ namespace BLL.Managers
         {
             var filter = new PublishedListingsFilterDto
             {
+                SearchTerm = searchParams.SearchTerm,
                 CategoryId = searchParams.CategoryId,
                 Location = searchParams.Location,
                 MinQuantity = searchParams.MinQuantity,
@@ -254,6 +290,17 @@ namespace BLL.Managers
             };
 
             var result = await GetPublishedAsync(filter);
+
+            // The AI sometimes guesses a wrong category for an otherwise good text query. When the
+            // combination finds nothing, retry on text alone rather than returning an empty page.
+            if (result.Data!.TotalCount == 0 &&
+                filter.CategoryId is not null &&
+                !string.IsNullOrWhiteSpace(filter.SearchTerm))
+            {
+                filter.CategoryId = null;
+                result = await GetPublishedAsync(filter);
+            }
+
             return result.Data!;
         }
     }

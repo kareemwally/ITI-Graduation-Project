@@ -1,10 +1,12 @@
 ﻿using BLL.AI;
 using BLL.DTOs.Authentication;
 using BLL.DTOs.Common;
+using BLL.DTOs.Verification;
 using Microsoft.AspNetCore.Http;
 using BLL.Managers.Authentication;
 using BLL.Managers.CloudinaryManager;
 using BLL.Managers.EmailService;
+using BLL.Managers.Verification;
 using BLL.Settings;
 using DAL.Models;
 using DAL.Models.Enums;
@@ -26,6 +28,7 @@ namespace BLL.Managers.Authentication
         private readonly IUnitOfWork _unitOfWork;
         private readonly ICloudinaryService _cloudinaryService;
         private readonly IEmailService _emailService;
+        private readonly IVerificationManager _verificationManager;
         private readonly JwtSettings _jwtSettings;
         private readonly GeneralSettings _generalSettings;
 
@@ -34,6 +37,7 @@ namespace BLL.Managers.Authentication
             IUnitOfWork unitOfWork,
             ICloudinaryService cloudinaryService,
             IEmailService emailService,
+            IVerificationManager verificationManager,
             IOptions<JwtSettings> jwtSettings,
             IOptions<GeneralSettings> generalSettings)
         {
@@ -41,6 +45,7 @@ namespace BLL.Managers.Authentication
             _unitOfWork = unitOfWork;
             _cloudinaryService = cloudinaryService;
             _emailService = emailService;
+            _verificationManager = verificationManager;
             _jwtSettings = jwtSettings.Value;
             _generalSettings = generalSettings.Value;
         }
@@ -64,6 +69,42 @@ namespace BLL.Managers.Authentication
                 var error = KybUpload.Validate(file);
                 if (error is not null)
                     return BaseResponse.Failure(error, statusCode: 400);
+            }
+
+            // The applicant normally reviews an AI extraction first (/api/Verification/extract) and
+            // the frontend passes the result back with this request. When it didn't, run the same
+            // analysis server-side so the admin's verification case never opens empty. Kept outside
+            // the transaction below — an AI hiccup must not fail or slow down the DB work.
+            if (string.IsNullOrWhiteSpace(request.ExtractedFields))
+            {
+                try
+                {
+                    var extraction = await _verificationManager.ExtractFromUploadAsync(new KybExtractRequest
+                    {
+                        Files = kybFiles.Select(k => k.file).ToList(),
+                        LegalName = request.FactoryName,
+                        CommercialRegistryNo = request.CommercialRegistryNo,
+                        TaxCardNo = request.TaxCardNo,
+                        Address = request.Address,
+                        Sector = request.Sector,
+                        OwnerName = request.Name,
+                        NationalId = request.NationalId
+                    });
+
+                    if (extraction.IsSuccess && extraction.Data is not null)
+                    {
+                        request.ExtractedFields = extraction.Data.ExtractedFields;
+                        request.ConfidenceScore = extraction.Data.ConfidenceScore;
+                        request.Mismatches = extraction.Data.Mismatches;
+                        request.Recommendation = extraction.Data.Recommendation;
+                        request.ModelVersion = extraction.Data.ModelVersion;
+                    }
+                }
+                catch
+                {
+                    // Registration proceeds with the safe defaults (Review / 0 confidence);
+                    // the admin can re-run the AI from the panel later.
+                }
             }
 
             using var transaction = await _unitOfWork.BeginTransactionAsync();

@@ -16,6 +16,12 @@ namespace BLL.AI
                           .Replace("```", string.Empty)
                           .Trim();
 
+            // Reasoning models (e.g. Qwen3) may prepend a <think>...</think> block that can itself
+            // contain braces — drop everything up to the last closing tag before hunting for JSON.
+            var closeThink = text.LastIndexOf("</think>", StringComparison.OrdinalIgnoreCase);
+            if (closeThink >= 0)
+                text = text[(closeThink + "</think>".Length)..];
+
             // Keep only the outermost JSON object if the model added stray text around it.
             var start = text.IndexOf('{');
             var end = text.LastIndexOf('}');
