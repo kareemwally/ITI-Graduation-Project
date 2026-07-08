@@ -23,12 +23,9 @@ namespace Fayed_API
             builder.Services.AddPresentationLayer(builder.Configuration);
             builder.Services.AddBusinessLogicLayer(builder.Configuration);
 
-            builder.Services.AddScoped<BLL.Managers.AdminManager.IAdminManager, BLL.Managers.AdminManager.AdminManager>();
             var app = builder.Build();
 
-            // 🎯 التعديل هنا: حددنا الكلاس بالظبط عشان الكومبايلر ميتلغبطش بين الملفين
-            await ApplicationPipelineExtensions.SeedDataAsync(app);
-
+            await app.SeedDataAsync();
             app.ConfigurePipeline();
 
             app.Run();
