@@ -23,6 +23,9 @@ namespace Fayed_API
             builder.Services.AddPresentationLayer(builder.Configuration);
             builder.Services.AddBusinessLogicLayer(builder.Configuration);
 
+            // تم إضافة حقن مدير الأدمن هنا لحل إيرور 500
+            builder.Services.AddScoped<BLL.Managers.AdminManager.IAdminManager, BLL.Managers.AdminManager.AdminManager>();
+
             var app = builder.Build();
 
             await app.SeedDataAsync();

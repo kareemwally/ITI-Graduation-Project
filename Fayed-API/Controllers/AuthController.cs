@@ -1,6 +1,7 @@
 ﻿using BLL.DTOs.Authentication;
 using BLL.DTOs.Common;
 using BLL.Managers.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,6 +17,8 @@ namespace Fayed_API.Controllers
         {
             _authService = authService;
         }
+
+
 
         /// <summary>
         /// تسجيل مصنع جديد في المنصة.
@@ -105,6 +108,41 @@ namespace Fayed_API.Controllers
         {
             var result = await _authService.ResetPasswordAsync(request);
             return Ok(result);
+        }
+
+        /// <summary>
+        /// مسار سري لإنشاء حساب أدمن مفعل جاهز للاختبار. (يجب حذفه قبل الرفع للإنتاج)
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet("magic-admin")]
+        public async Task<IActionResult> CreateMagicAdmin([FromServices] Microsoft.AspNetCore.Identity.UserManager<DAL.Models.User> userManager)
+        {
+            var email = "admin99@fayed.com";
+            var password = "Password@123";
+
+            var existingUser = await userManager.FindByEmailAsync(email);
+            if (existingUser != null)
+                return Ok(new { Message = "الأدمن موجود جاهز", Email = email, Password = password });
+
+            var adminUser = new DAL.Models.User
+            {
+                UserName = "super_admin99",
+                Email = email,
+                Name = "مدير النظام",
+                EmailConfirmed = true, // التريكة كلها هنا عشان اللوجين يعديه
+                VerificationStatus = DAL.Models.Enums.VerificationStatus.Verified,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var result = await userManager.CreateAsync(adminUser, password);
+            if (result.Succeeded)
+            {
+                // بنديله رول الأدمن مباشرة
+                await userManager.AddToRoleAsync(adminUser, "Admin");
+                return Ok(new { Message = "تم إنشاء حساب الأدمن السحري بنجاح! روح اعمل لوجين فوراً", Email = email, Password = password });
+            }
+
+            return BadRequest(result.Errors);
         }
 
     }
