@@ -12,7 +12,7 @@ namespace BLL.Managers
         Task<BaseResponse<ContractResponseDto>> DeclineContractAsync(int orderId, int currentUserId, DeclineContractDto dto);
         Task<BaseResponse<PaymentSummaryDto>> GetPaymentSummaryAsync(int orderId, int currentUserId);
         Task<BaseResponse<PaymentResponseDto>> InitiatePaymentAsync(int orderId, int currentUserId);
-        Task<BaseResponse<bool>> ConfirmPaymentCallbackAsync(int orderId, string paymentStatus);
+        Task<BaseResponse<bool>> ConfirmPaymentCallbackAsync(int orderId, string paymentStatus, int? actingUserId = null);
         Task<BaseResponse<PaymentChargeResponseDto>> ProcessDirectPaymentAsync(int orderId, int currentUserId, PaymentRequestDto dto);
     }
 }

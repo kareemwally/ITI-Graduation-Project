@@ -6,6 +6,18 @@ namespace DTOs.Admin
     public class KybDetailsDto
     {
         public int CaseId { get; set; }
+        public string CaseStatus { get; set; } = null!;
+        public string SubmittedAt { get; set; } = null!;
+
+        // --- بيانات تسجيل صاحب الطلب (من قاعدة البيانات) ---
+        public int ApplicantUserId { get; set; }
+        public string ApplicantName { get; set; } = null!;
+        public string? ApplicantEmail { get; set; }
+        public string? ApplicantPhone { get; set; }
+        public string? ApplicantNationalId { get; set; }
+        public string ApplicantRegisteredAt { get; set; } = null!;
+        public string ApplicantStatus { get; set; } = null!; // Pending / Verified / Rejected
+
         public string CompanyName { get; set; } = null!;
         public string CommercialRegistryNo { get; set; } = null!;
         public string TaxCardNo { get; set; } = null!;

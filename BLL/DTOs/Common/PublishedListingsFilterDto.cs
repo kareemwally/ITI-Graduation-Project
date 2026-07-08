@@ -8,6 +8,7 @@
         /// <summary>Free text matched against title, description, material type and custom category.</summary>
         public string? SearchTerm { get; set; }
         public string? Location { get; set; }
+        public string? MaterialType { get; set; }
         public int? CategoryId { get; set; }
         public string? CustomCategory { get; set; }
         public decimal? MinQuantity { get; set; }

@@ -59,6 +59,10 @@ namespace BLL.Managers
 
             await _uow.Repository<Notification>().AddAsync(notification);
 
+            // Persist first so the pushed DTO carries the real database Id
+            // (otherwise "mark as read" on a live-pushed notification can't work).
+            await _uow.SaveChangesAsync();
+
             // Send real-time push via SignalR (fire-and-forget — failure won't break the flow)
             if (_realTimeNotifier != null)
             {
@@ -100,8 +104,6 @@ namespace BLL.Managers
                     // Email failure should not break the notification
                 }
             }
-
-            await _uow.SaveChangesAsync();
         }
     }
 }

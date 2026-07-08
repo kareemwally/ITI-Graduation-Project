@@ -1,11 +1,21 @@
 ﻿using DAL.Data;
+using DAL.Helpers;
+using DAL.Models;
 using Fayed_API.Middlewares;
 using Fayed_API.Hubs;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using System;
+using System.Threading.Tasks;
 
 namespace Fayed_API.Extensions
 {
     public static class ApplicationPipelineExtensions
     {
+        // دالتك الأصلية زي ما هي بالمللي مفيش فيها حرف اتغير
         public static WebApplication ConfigurePipeline(this WebApplication app)
         {
             app.UseMiddleware<ExceptionMiddleware>();
@@ -21,8 +31,13 @@ namespace Fayed_API.Extensions
             });
 
             app.UseHttpsRedirection();
+
+            // 🌟 الحل السحري هنا: تحديد المسارات أولاً قبل تفعيل سياسة الـ CORS والـ Rate Limiter
+            app.UseRouting();
+
             app.UseCors("FrontendCorsPolicy");
             app.UseRateLimiter();
+
             app.UseAuthentication();
             app.UseAuthorization();
 
@@ -52,6 +67,39 @@ namespace Fayed_API.Extensions
             });
 
             return app;
+        }
+
+        // 🚀 الدالة الجديدة اللي ضفناها عشان تعمل المايجريشن والـ Seed على السيرفر
+        public static async Task SeedDataAsync(this WebApplication app)
+        {
+            using var scope = app.Services.CreateScope();
+            var services = scope.ServiceProvider;
+
+            try
+            {
+                var context = services.GetRequiredService<FayedDbContext>();
+                var userManager = services.GetRequiredService<UserManager<User>>();
+                var roleManager = services.GetRequiredService<RoleManager<IdentityRole<int>>>();
+
+                // يجبر السيرفر (Monster) إنه يبني الجداول والمايجريشنز الجديدة أوتوماتيك أول ما الكود يترفع
+                await context.Database.MigrateAsync();
+
+                // تشغيل السلاسل الثلاثة للسييد بالترتيب الصح من الـ DAL
+                await ContextSeed.SeedRolesAndAdminAsync(userManager, roleManager);
+                await ContextSeed.SeedDevFactoryAsync(userManager, context);
+                await ContextSeed.SeedFayedScenarioAsync(userManager, context);
+
+                Console.WriteLine("======= FAYED LIVE SERVER SEED APPLIED SUCCESSFULLY =======");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"======= CRITICAL SEEDING ERROR ON SERVER: {ex.Message} =======");
+                if (ex.InnerException != null)
+                {
+                    Console.WriteLine($"Inner Exception: {ex.InnerException.Message}");
+                }
+                throw;
+            }
         }
     }
 }

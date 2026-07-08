@@ -8,5 +8,7 @@
         public string CommercialRegistryNo { get; set; } = null!; // السجل التجاري
         public string TaxCardNo { get; set; } = null!; // الرقم الضريبي
         public string SubmittedDate { get; set; } = null!; // تاريخ التقديم (متفرمت جاهز)
+        public string ApplicantName { get; set; } = null!; // اسم صاحب الطلب
+        public string? ApplicantEmail { get; set; } // إيميل صاحب الطلب
     }
 }

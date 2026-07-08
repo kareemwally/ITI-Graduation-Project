@@ -21,5 +21,7 @@ namespace BLL.DTOs.Listings
         public DateTime CreatedAt { get; set; }
         public DateTime? PublishedAt { get; set; }
         public DateTime ExpiryDate { get; set; }
+
+        public string? MainImageUrl { get; set; }
     }
 }

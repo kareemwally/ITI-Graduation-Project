@@ -16,10 +16,12 @@ namespace BLL.Managers.AdminManager
     public class AdminManager : IAdminManager
     {
         private readonly FayedDbContext _context;
+        private readonly INotificationService _notificationService;
 
-        public AdminManager(FayedDbContext context)
+        public AdminManager(FayedDbContext context, INotificationService notificationService)
         {
             _context = context;
+            _notificationService = notificationService;
         }
 
         public async Task<BaseResponse<DashboardStatsDto>> GetDashboardStatsAsync()
@@ -60,11 +62,12 @@ namespace BLL.Managers.AdminManager
                 .CountAsync(d => !d.IsDeleted && d.Status == DisputeStatus.Opened);
 
             var totalActiveListings = await _context.Listings.CountAsync(l => !l.IsDeleted);
+
             var categoryGrouping = await _context.Listings
                 .AsNoTracking()
                 .Where(l => !l.IsDeleted)
-                .Include(l => l.Category)
-                .GroupBy(l => l.Category.Name)
+                // التعديل الأول: حماية من الـ Null لو مفيش Category
+                .GroupBy(l => l.Category != null ? l.Category.Name : "غير محدد")
                 .Select(g => new
                 {
                     CategoryName = g.Key,
@@ -85,7 +88,8 @@ namespace BLL.Managers.AdminManager
                 .Take(5)
                 .Select(a => new RecentEventDto
                 {
-                    AdminName = a.Admin!.Name,
+                    // التعديل التاني: حماية لو السجل ده ملوش أدمن (أكشن من النظام نفسه)
+                    AdminName = a.Admin != null ? a.Admin.Name : "النظام",
                     ActionDescription = a.Action,
                     TargetEntity = a.TargetEntity,
                     Time = a.CreatedAt.ToString("HH:mm")
@@ -105,7 +109,6 @@ namespace BLL.Managers.AdminManager
 
             return BaseResponse<DashboardStatsDto>.Success(stats, "تم استرجاع بيانات لوحة التحكم بنجاح.");
         }
-
         public async Task<BaseResponse<IEnumerable<PendingKybDto>>> GetPendingKybRequestsAsync()
         {
             var pendingCases = await _context.VerificationCases
@@ -122,7 +125,9 @@ namespace BLL.Managers.AdminManager
                     CompanyName = vc.Factory.LegalName,
                     CommercialRegistryNo = vc.Factory.CommercialRegistryNo,
                     TaxCardNo = vc.Factory.TaxCardNo,
-                    SubmittedDate = vc.CreatedAt.ToString("yyyy-MM-dd")
+                    SubmittedDate = vc.CreatedAt.ToString("yyyy-MM-dd"),
+                    ApplicantName = vc.Factory.Owner.Name,
+                    ApplicantEmail = vc.Factory.Owner.Email
                 })
                 .ToListAsync();
 
@@ -135,15 +140,30 @@ namespace BLL.Managers.AdminManager
                 .AsNoTracking()
                 .Include(vc => vc.Factory)
                     .ThenInclude(f => f.Documents)
+                .Include(vc => vc.Factory)
+                    .ThenInclude(f => f.Owner)
                 .Include(vc => vc.AIVerificationResult) // <-- دي الغلطة الأولى اتصلحت هنا
                 .FirstOrDefaultAsync(vc => vc.Id == caseId);
 
             if (kybCase == null)
                 return BaseResponse<KybDetailsDto>.Failure("طلب التوثيق غير موجود.");
 
+            var owner = kybCase.Factory.Owner;
             var details = new KybDetailsDto
             {
                 CaseId = kybCase.Id,
+                CaseStatus = kybCase.Status.ToString(),
+                SubmittedAt = kybCase.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+
+                // بيانات تسجيل صاحب الطلب كما هي محفوظة في قاعدة البيانات
+                ApplicantUserId = owner.Id,
+                ApplicantName = owner.Name,
+                ApplicantEmail = owner.Email,
+                ApplicantPhone = owner.PhoneNumber,
+                ApplicantNationalId = owner.NationalId,
+                ApplicantRegisteredAt = owner.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                ApplicantStatus = owner.VerificationStatus.ToString(),
+
                 CompanyName = kybCase.Factory.LegalName,
                 CommercialRegistryNo = kybCase.Factory.CommercialRegistryNo,
                 TaxCardNo = kybCase.Factory.TaxCardNo,
@@ -170,26 +190,29 @@ namespace BLL.Managers.AdminManager
         public async Task<BaseResponse<bool>> SubmitKybDecisionAsync(int caseId, KybDecisionRequest request, int adminId)
         {
             var kybCase = await _context.VerificationCases
-      .Include(vc => vc.Factory)
+      .Include(vc => vc.Factory).ThenInclude(f => f.Owner)
       .FirstOrDefaultAsync(vc => vc.Id == caseId);
 
             if (kybCase == null)
                 return BaseResponse<bool>.Failure("طلب التوثيق غير موجود.");
 
-            if (kybCase.Status != VerificationCaseStatus.Pending)
+            if (kybCase.Status == VerificationCaseStatus.Decided)
                 return BaseResponse<bool>.Failure("تم اتخاذ قرار مسبق في هذا الطلب.");
 
             // تحديث الحالات بناءً على القرار والـ Enum المتوفر (Pending, UnderReview, Decided)
+            // القرار ينعكس على المصنع وعلى حساب المستخدم نفسه (Pending -> Verified/Rejected)
             if (request.IsApproved)
             {
                 kybCase.Status = VerificationCaseStatus.Decided;
                 kybCase.Factory.VerificationStatus = VerificationStatus.Verified;
+                kybCase.Factory.Owner.VerificationStatus = VerificationStatus.Verified;
                 kybCase.Decision = VerificationDecision.Approved;
             }
             else
             {
                 kybCase.Status = VerificationCaseStatus.Decided;
                 kybCase.Factory.VerificationStatus = VerificationStatus.Rejected;
+                kybCase.Factory.Owner.VerificationStatus = VerificationStatus.Rejected;
                 kybCase.Decision = VerificationDecision.Rejected;
                 kybCase.Notes = request.RejectionReason;
             }
@@ -213,6 +236,24 @@ namespace BLL.Managers.AdminManager
 
             _context.AuditLogs.Add(auditLog);
             await _context.SaveChangesAsync();
+
+            // إخطار صاحب الطلب بالقرار (إشعار داخل المنصة + إيميل)
+            if (request.IsApproved)
+            {
+                await _notificationService.SendNotificationAsync(
+                    kybCase.Factory.Owner.Id,
+                    "تم توثيق حسابك",
+                    $"تهانينا! تم توثيق مصنع {kybCase.Factory.LegalName} ويمكنك الآن استخدام كل خدمات المنصة.",
+                    "account_verified");
+            }
+            else
+            {
+                await _notificationService.SendNotificationAsync(
+                    kybCase.Factory.Owner.Id,
+                    "تم رفض طلب التوثيق",
+                    $"نأسف، تم رفض طلب توثيق مصنع {kybCase.Factory.LegalName}. السبب: {request.RejectionReason}",
+                    "account_rejected");
+            }
 
             string message = request.IsApproved ? "تم توثيق المصنع بنجاح." : "تم رفض المصنع بنجاح.";
             return BaseResponse<bool>.Success(true, message);

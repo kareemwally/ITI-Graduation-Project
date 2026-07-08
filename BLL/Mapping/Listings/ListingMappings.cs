@@ -1,5 +1,6 @@
 ﻿using BLL.DTOs.Listings;
 using DAL.Models;
+using DAL.Models.Enums;
 
 namespace BLL.Mapping.Listings
 {
@@ -21,7 +22,13 @@ namespace BLL.Mapping.Listings
             Status = e.Status,
             CreatedAt = e.CreatedAt,
             PublishedAt = e.PublishedAt,
-            ExpiryDate = e.ExpiryDate
+            ExpiryDate = e.ExpiryDate,
+            MainImageUrl = e.Media?
+                .Where(m => m.MediaType == MediaType.Image)
+                .OrderByDescending(m => m.IsMain)
+                .ThenBy(m => m.Id)
+                .Select(m => m.MediaUrl)
+                .FirstOrDefault()
         };
 
         public static ListingDetailsDto ToDetailsDto(this Listing e) => new()

@@ -12,5 +12,6 @@ namespace BLL.Managers
         Task<BaseResponse<MessageDto>> SendMessageAsync(int chatId, int currentUserId, SendMessageDto dto);
         Task<BaseResponse<bool>> MarkMessagesAsReadAsync(int chatId, int currentUserId);
         Task<BaseResponse<bool>> UpdateChatStatusAsync(int chatId, int currentUserId, ChatStatus status);
+        Task<BaseResponse<GenerateContractFromChatResponseDto>> GenerateContractFromChatAsync(int chatId, int currentUserId);
     }
 }

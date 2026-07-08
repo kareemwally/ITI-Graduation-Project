@@ -23,7 +23,7 @@ namespace BLL.Managers.Documents
         }
 
         public async Task<BaseResponse<DocumentDto>> UploadFactoryDocumentAsync(
-            int factoryId, IFormFile file, string documentType)
+            int factoryId, IFormFile file, string documentType, int currentUserId, bool isAdmin = false)
         {
             if (file is null || file.Length == 0)
                 return BaseResponse<DocumentDto>.Failure("A non-empty file is required.", statusCode: 400);
@@ -40,6 +40,10 @@ namespace BLL.Managers.Documents
             var factory = await _uow.Repository<Factory>().GetByIdAsync(factoryId);
             if (factory is null)
                 return BaseResponse<DocumentDto>.Failure("Factory not found.", statusCode: 404);
+
+            // KYB documents are sensitive — only the factory's owner (or an admin) may touch them.
+            if (!isAdmin && factory.UserId != currentUserId)
+                return BaseResponse<DocumentDto>.Failure("You do not own this factory.", statusCode: 403);
 
             string url;
             try
@@ -68,10 +72,19 @@ namespace BLL.Managers.Documents
             return BaseResponse<DocumentDto>.Success(ToDto(document), "Document uploaded.", statusCode: 201);
         }
 
-        public async Task<IReadOnlyList<DocumentDto>> GetFactoryDocumentsAsync(int factoryId)
+        public async Task<BaseResponse<IReadOnlyList<DocumentDto>>> GetFactoryDocumentsAsync(
+            int factoryId, int currentUserId, bool isAdmin = false)
         {
+            var factory = await _uow.Repository<Factory>().GetByIdAsync(factoryId);
+            if (factory is null)
+                return BaseResponse<IReadOnlyList<DocumentDto>>.Failure("Factory not found.", statusCode: 404);
+
+            if (!isAdmin && factory.UserId != currentUserId)
+                return BaseResponse<IReadOnlyList<DocumentDto>>.Failure("You do not own this factory.", statusCode: 403);
+
             var documents = await _uow.Repository<Document>().FindAsync(d => d.FactoryId == factoryId);
-            return documents.Select(ToDto).ToList();
+            return BaseResponse<IReadOnlyList<DocumentDto>>.Success(
+                documents.Select(ToDto).ToList(), "Documents retrieved.");
         }
 
         private static DocumentDto ToDto(Document d) => new()

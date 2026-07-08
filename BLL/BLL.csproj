@@ -27,6 +27,12 @@
 <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="9.0.17" />
 <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.17" />
 <PackageReference Include="PDFtoImage" Version="5.2.1" />
+<PackageReference Include="QuestPDF" Version="2026.7.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Fonts\Amiri-Regular.ttf" />
+    <EmbeddedResource Include="Assets\Fonts\Amiri-Bold.ttf" />
   </ItemGroup>
 
 </Project>

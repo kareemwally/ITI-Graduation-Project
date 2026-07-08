@@ -26,14 +26,14 @@ namespace Fayed_API.Extensions
                 var userManager = services.GetRequiredService<UserManager<User>>();
                 var roleManager = services.GetRequiredService<RoleManager<IdentityRole<int>>>();
 
-                // نداء ميثود السيرفر اللي عملناها في الـ DAL
-                await ContextSeed.SeedRolesAndAdminAsync(userManager, roleManager);
-
-                // تجهيز مصنع للتجارب في بيئة التطوير فقط
                 if (app.Environment.IsDevelopment())
                 {
                     var context = services.GetRequiredService<FayedDbContext>();
-                    await ContextSeed.SeedDevFactoryAsync(userManager, context);
+                    await ContextSeed.SeedAllDemoDataAsync(userManager, roleManager, context);
+                }
+                else
+                {
+                    await ContextSeed.SeedRolesAndAdminAsync(userManager, roleManager);
                 }
             }
             catch (Exception ex)
