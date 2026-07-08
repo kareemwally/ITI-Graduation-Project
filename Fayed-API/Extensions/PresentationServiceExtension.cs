@@ -80,6 +80,17 @@ namespace Fayed_API.Extensions
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0
                         }));
+
+                // Smart search also calls the (paid) AI provider — keep anonymous abuse in check.
+                options.AddPolicy("ai-search", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0
+                        }));
             });
 
             services.AddSwaggerGen(c =>

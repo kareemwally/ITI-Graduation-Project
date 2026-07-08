@@ -11,7 +11,9 @@ namespace BLL.Managers.Documents
     /// </summary>
     public interface IDocumentManager
     {
-        Task<BaseResponse<DocumentDto>> UploadFactoryDocumentAsync(int factoryId, IFormFile file, string documentType);
-        Task<IReadOnlyList<DocumentDto>> GetFactoryDocumentsAsync(int factoryId);
+        Task<BaseResponse<DocumentDto>> UploadFactoryDocumentAsync(
+            int factoryId, IFormFile file, string documentType, int currentUserId, bool isAdmin = false);
+        Task<BaseResponse<IReadOnlyList<DocumentDto>>> GetFactoryDocumentsAsync(
+            int factoryId, int currentUserId, bool isAdmin = false);
     }
 }
