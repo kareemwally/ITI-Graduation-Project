@@ -12,6 +12,15 @@ namespace BLL.Managers
 {
     public class ListingManager : IListingManager
     {
+        /// <summary>Conversational filler that must never act as a search filter (Arabic + English).</summary>
+        private static readonly HashSet<string> SearchStopWords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "عايز", "عاوز", "عايزة", "محتاج", "محتاجة", "اريد", "أريد", "ابحث", "أبحث", "ابغى",
+            "عن", "في", "من", "على", "الى", "إلى", "او", "أو", "مع", "بسعر", "سعر", "معقول",
+            "مناسب", "رخيص", "كويس", "حاجة", "شوية", "كمية", "اي", "أي", "لو", "سمحت", "ممكن",
+            "need", "want", "looking", "for", "some", "any", "the", "and", "with", "good", "cheap", "price"
+        };
+
         private readonly IUnitOfWork _uow;
         private readonly ICloudinaryService _cloudinaryService; //  حقن السيرفس
 
@@ -55,9 +64,10 @@ namespace BLL.Managers
             {
                 // Token search: every token must appear somewhere in the listing's text fields,
                 // so "برادة حديد" matches "برادة حديد نقي" and "راتنج PVC" matches "PVC راتنج".
+                // Conversational filler ("عايز PET نظيف") is dropped so it can't zero the match.
                 var tokens = filter.SearchTerm
                     .Split(new[] { ' ', ',', '،', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Where(t => t.Length >= 2)
+                    .Where(t => t.Length >= 2 && !SearchStopWords.Contains(t))
                     .Distinct()
                     .Take(6);
 

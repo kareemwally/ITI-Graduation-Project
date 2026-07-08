@@ -28,6 +28,18 @@ namespace Fayed_API.Controllers
             return Ok(response);
         }
 
+        /// <summary>
+        /// يمسح كل بيانات الأعمال (مع الإبقاء على حساب الأدمن والفئات) ويعيد زرع قصة ديمو كاملة:
+        /// مصانع موثقة، إعلانات، طلبات في كل مراحل الدورة، محافظ، شاتات، نزاعات وتقييمات.
+        /// </summary>
+        [HttpPost("seed-demo")]
+        public async Task<ActionResult<BaseResponse<string>>> SeedDemoData(
+            [FromServices] BLL.Seeding.IDemoDataSeeder seeder)
+        {
+            var summary = await seeder.ResetAsync();
+            return Ok(BaseResponse<string>.Success(summary, "تم تجهيز بيانات الديمو بنجاح."));
+        }
+
         [HttpGet("pending-kyb")]
         public async Task<ActionResult<BaseResponse<IEnumerable<PendingKybDto>>>> GetPendingKyb()
         {

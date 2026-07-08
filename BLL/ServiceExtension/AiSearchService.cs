@@ -45,6 +45,7 @@ If a specific filter is not mentioned in the user's request, set its value to nu
 
 Here is the EXACT JSON structure you must return:
 {{
+   ""SearchTerm"": null,
    ""MinQuantity"": null,
    ""MaxQuantity"": null,
    ""MinPrice"": null,
@@ -54,6 +55,7 @@ Here is the EXACT JSON structure you must return:
 }}
 
 Guidelines:
+- SearchTerm: ONLY the essential product/material keywords (2-4 words max). Copy the user's EXACT words verbatim — never translate, rephrase or substitute synonyms; only DROP filler words. ""عايز برادة حديد نقية بسعر معقول"" -> ""برادة حديد نقية"", ""محتاج PET مجروش بسعر كويس"" -> ""PET مجروش"".
 - CategoryId: pick the single best matching ID from this exact catalog, or null when nothing fits. NEVER invent an ID that is not in the catalog. Prefer a specific subcategory over its parent when the request clearly names it.
 {await GetCategoryCatalogAsync()}
 - Location: extract the place/city/governorate name mentioned (Arabic or English) as plain text, e.g. ""Cairo"" or ""القاهرة"". Do NOT convert it to an ID.
@@ -86,7 +88,9 @@ Return ONLY the JSON object.";
             }
 
             searchParams ??= new ListingSearchParametersDto();
-            searchParams.SearchTerm = userQuery;
+            // Prefer the AI's cleaned keywords (filler words stripped); fall back to the raw query.
+            if (string.IsNullOrWhiteSpace(searchParams.SearchTerm))
+                searchParams.SearchTerm = userQuery;
             return searchParams;
         }
 

@@ -111,7 +111,9 @@ namespace BLL.Managers.AdminManager
             var pendingCases = await _context.VerificationCases
                 .AsNoTracking()
                 .Include(vc => vc.Factory)
-                .Where(vc => vc.Status == VerificationCaseStatus.Pending && !vc.Factory.IsDeleted)
+                // Registration and AI re-runs open cases as UnderReview (not Pending), so the
+                // admin queue must show every case that hasn't received a human decision yet.
+                .Where(vc => vc.Status != VerificationCaseStatus.Decided && !vc.Factory.IsDeleted)
                 .OrderBy(vc => vc.CreatedAt)
                 .Select(vc => new PendingKybDto
                 {
