@@ -26,15 +26,9 @@ namespace Fayed_API.Extensions
                 var userManager = services.GetRequiredService<UserManager<User>>();
                 var roleManager = services.GetRequiredService<RoleManager<IdentityRole<int>>>();
 
-                if (app.Environment.IsDevelopment())
-                {
-                    var context = services.GetRequiredService<FayedDbContext>();
-                    await ContextSeed.SeedAllDemoDataAsync(userManager, roleManager, context);
-                }
-                else
-                {
-                    await ContextSeed.SeedRolesAndAdminAsync(userManager, roleManager);
-                }
+                // Baseline only (roles + admin). Demo data is seeded on demand from
+                // POST /api/Admin/seed-demo in every environment — never at startup.
+                await ContextSeed.SeedRolesAndAdminAsync(userManager, roleManager);
             }
             catch (Exception ex)
             {
