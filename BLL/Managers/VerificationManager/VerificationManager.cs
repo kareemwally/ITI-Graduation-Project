@@ -1,9 +1,10 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using BLL.AI;
 using BLL.AI.Abstractions;
 using BLL.DTOs.Common;
 using BLL.DTOs.Verification;
+using BLL.Managers;
 using DAL.Models;
 using DAL.Models.Enums;
 using DAL.UnitOfWork;
@@ -18,15 +19,18 @@ namespace BLL.Managers.Verification
         private readonly IUnitOfWork _uow;
         private readonly IAiProviderResolver _providerResolver;
         private readonly IDocumentContentFetcher _documentFetcher;
+        private readonly INotificationService _notificationService;
 
         public VerificationManager(
             IUnitOfWork uow,
             IAiProviderResolver providerResolver,
-            IDocumentContentFetcher documentFetcher)
+            IDocumentContentFetcher documentFetcher,
+            INotificationService notificationService)
         {
             _uow = uow;
             _providerResolver = providerResolver;
             _documentFetcher = documentFetcher;
+            _notificationService = notificationService;
         }
 
         // ── Pre-registration: extract straight from the upload, store nothing ──────────────────
@@ -170,6 +174,9 @@ namespace BLL.Managers.Verification
             if (verificationCase is null)
                 return BaseResponse<VerificationCaseDto>.Failure("Verification case not found.", statusCode: 404);
 
+            if (verificationCase.Status == VerificationCaseStatus.Decided)
+                return BaseResponse<VerificationCaseDto>.Failure("This case has already been decided.", statusCode: 409);
+
             var reviewer = await _uow.Repository<User>().GetByIdAsync(reviewerId);
             if (reviewer is null)
                 return BaseResponse<VerificationCaseDto>.Failure("Reviewer (officer) not found.", statusCode: 400);
@@ -186,11 +193,21 @@ namespace BLL.Managers.Verification
             verificationCase.DecidedAt = DateTime.UtcNow;
             caseRepo.Update(verificationCase);
 
-            // Reflect the decision on the factory.
-            factory.VerificationStatus = decision == VerificationDecision.Approved
+            // Reflect the decision on the factory AND on the owner's account
+            // (User.VerificationStatus is what orders/profile check: Pending -> Verified/Rejected).
+            var newStatus = decision == VerificationDecision.Approved
                 ? VerificationStatus.Verified
                 : VerificationStatus.Rejected;
+
+            factory.VerificationStatus = newStatus;
             _uow.Repository<Factory>().Update(factory);
+
+            var owner = await _uow.Repository<User>().GetByIdAsync(factory.UserId);
+            if (owner is not null)
+            {
+                owner.VerificationStatus = newStatus;
+                _uow.Repository<User>().Update(owner);
+            }
 
             // Immutable audit trail of the admin action.
             var audit = new AuditLog
@@ -211,6 +228,28 @@ namespace BLL.Managers.Verification
             await _uow.Repository<AuditLog>().AddAsync(audit);
 
             await _uow.SaveChangesAsync();
+
+            // Tell the applicant what happened (in-app notification + email).
+            if (owner is not null)
+            {
+                if (decision == VerificationDecision.Approved)
+                {
+                    await _notificationService.SendNotificationAsync(
+                        owner.Id,
+                        "تم توثيق حسابك",
+                        $"تهانينا! تم توثيق مصنع {factory.LegalName} ويمكنك الآن استخدام كل خدمات المنصة.",
+                        "account_verified");
+                }
+                else
+                {
+                    await _notificationService.SendNotificationAsync(
+                        owner.Id,
+                        "تم رفض طلب التوثيق",
+                        $"نأسف، تم رفض طلب توثيق مصنع {factory.LegalName}." +
+                        (string.IsNullOrWhiteSpace(notes) ? "" : $" السبب: {notes}"),
+                        "account_rejected");
+                }
+            }
 
             return BaseResponse<VerificationCaseDto>.Success(
                 ToCaseDto(verificationCase, factory.VerificationStatus.ToString().ToLowerInvariant()),
