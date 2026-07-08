@@ -553,6 +553,32 @@
       ]
     },
     {
+      "name": "🔍 Smart Search",
+      "description": "AI-powered smart search: converts a free-text (Arabic/English) prompt into structured filters and returns matching listings. Public endpoint (no auth required).",
+      "item": [
+        {
+          "name": "Smart Search (AI)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"عاوز 500 كيلو بلاستيك pp في القاهرة بسعر معقول\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/listings/smart-search",
+              "host": ["{{base_url}}"],
+              "path": ["api", "listings", "smart-search"]
+            },
+            "description": "البحث الذكي — يحوّل وصفاً نصياً (عربي/إنجليزي) إلى فلاتر منظمة وينفّذ البحث.\n\n**مثال:** `\"عاوز 500 كيلو بلاستيك pp في القاهرة بسعر معقول\"`\n\n**الاستجابة:** `BaseResponse<PagedResult<ListingDto>>` — نفس شكل استجابة البحث العادي ولكن مع استخدام الذكاء الاصطناعي لفهم القصد."
+          }
+        }
+      ]
+    },
+    {
       "name": "💬 Offers",
       "description": "Main offer/negotiation flow between buyer and seller. Requires authentication and verified factory status.",
       "item": [
@@ -1027,6 +1053,23 @@
           }
         },
         {
+          "name": "Simulated Callback (POST)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/payments/simulated-callback?orderId={{orderId}}&status=completed",
+              "host": ["{{base_url}}"],
+              "path": ["api", "payments", "simulated-callback"],
+              "query": [
+                { "key": "orderId", "value": "{{orderId}}" },
+                { "key": "status", "value": "completed" }
+              ]
+            },
+            "description": "مسار المحاكاة (POST) — نفس منطق GET ولكن عبر POST.\n\nيؤكد الدفع ويحوِّل حالة الطلب من PaymentPending إلى InProgress."
+          }
+        },
+        {
           "name": "Charge (Direct Card Payment)",
           "request": {
             "method": "POST",
@@ -1156,6 +1199,21 @@
               "path": ["api", "chats", "{{chatId}}", "status"]
             },
             "description": "تحديث حالة محادثة: Open | Closed | Archived."
+          }
+        },
+        {
+          "name": "Generate Contract from Chat",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/chats/{{chatId}}/generate-contract",
+              "host": ["{{base_url}}"],
+              "path": ["api", "chats", "{{chatId}}", "generate-contract"]
+            },
+            "description": "(المشتري فقط) ينشئ طلباً جديداً من المحادثة الحالية ويوجّه المستخدم إلى نموذج العقد.\n\n**الاستجابة:**\n```json\n{\n  \"orderId\": 42,\n  \"chatId\": 10,\n  \"redirectUrl\": \"/orders/42/contract/form\"\n}\n```\n\n**التنقل:** وجّه المستخدم إلى `/orders/{orderId}/contract/form` لتعبئة العقد."
           }
         }
       ]

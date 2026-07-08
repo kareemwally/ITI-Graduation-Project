@@ -136,6 +136,24 @@ namespace Fayed_API.Controllers
             return Ok(response);
         }
 
+        /// <summary>
+        /// ينشئ طلباً (Order) من المحادثة الحالية ويوجّه المستخدم إلى نموذج العقد.
+        /// </summary>
+        /// <remarks>
+        /// يقوم هذا الإجراء بإنشاء طلب جديد بناءً على بيانات المحادثة (الخامة، المشتري، المورد)
+        /// ويعيد رابط التوجيه إلى نموذج العقد. يمكن للمشتري فقط استدعاء هذه النقطة.
+        /// الاستجابة مغلفة داخل <c>BaseResponse&lt;GenerateContractFromChatResponseDto&gt;</c>.
+        /// </remarks>
+        /// <param name="chatId">معرف المحادثة.</param>
+        /// <returns>معرف الطلب ورابط التوجيه إلى نموذج العقد.</returns>
+        [HttpPost("{chatId:int}/generate-contract")]
+        public async Task<ActionResult<BaseResponse<GenerateContractFromChatResponseDto>>> GenerateContract(int chatId)
+        {
+            var userId = GetCurrentUserId();
+            var response = await _chatManager.GenerateContractFromChatAsync(chatId, userId);
+            return StatusCode(response.StatusCode, response);
+        }
+
         private int GetCurrentUserId()
         {
             var claimValue = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;

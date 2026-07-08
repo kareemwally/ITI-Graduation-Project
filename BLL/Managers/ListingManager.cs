@@ -29,6 +29,7 @@ namespace BLL.Managers
             var query = _uow.Repository<Listing>().Query()
                 .AsNoTracking()
                 .Include(l => l.Factory)
+                .Include(l => l.Media)
                 .Where(l => l.Status == ListingStatus.Published);
 
             if (!string.IsNullOrWhiteSpace(filter.Location))
@@ -39,6 +40,9 @@ namespace BLL.Managers
 
             if (!string.IsNullOrWhiteSpace(filter.CustomCategory))
                 query = query.Where(l => l.CustomCatName != null && l.CustomCatName.Contains(filter.CustomCategory));
+
+            if (!string.IsNullOrWhiteSpace(filter.MaterialType))
+                query = query.Where(l => l.MaterialType.Contains(filter.MaterialType));
 
             if (filter.MinQuantity is not null)
                 query = query.Where(l => l.Quantity >= filter.MinQuantity);
@@ -225,6 +229,7 @@ namespace BLL.Managers
         {
             var entities = await _uow.Repository<Listing>().Query()
                 .AsNoTracking()
+                .Include(l => l.Media)
                 .Where(l => l.Factory.UserId == userId)
                 .OrderByDescending(l => l.CreatedAt)
                 .ToListAsync();

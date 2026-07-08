@@ -7,6 +7,7 @@ using Fayed_API.Services;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -49,14 +50,21 @@ namespace Fayed_API.Extensions
             services.AddSignalR();
 
             // CORS
-            var frontendUrl = configuration["FrontendUrl"] ?? "https://fayedplatform.com";
+            // ===== CORS Configuration (Fixed for Preflight & Production) =====
+            var allowedOrigins = new[]
+                        {
+                "https://fayed-frontend.vercel.app",
+                "http://localhost:4200",
+                "https://localhost:3000"
+            };
+
             services.AddCors(options =>
             {
                 options.AddPolicy("FrontendCorsPolicy", policy =>
-                    policy.WithOrigins(frontendUrl)
+                    policy.WithOrigins(allowedOrigins) // بيسمح بكل الروابط دي صراحة
                           .AllowAnyHeader()
                           .AllowAnyMethod()
-                          .AllowCredentials());
+                          .AllowCredentials()); // متوافقة تماماً لأننا محددين الـ Origins صراحة مش حاطين *
             });
 
             // Rate limiting
@@ -143,6 +151,13 @@ namespace Fayed_API.Extensions
                 .Bind(configuration.GetSection("PaymobSettings"))
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
+
+            // ===== Data Protection (persist keys across restarts) =====
+            services.AddDataProtection()
+                .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "fayed-keys")))
+                .SetApplicationName("Fayed");
 
             // ===== Identity =====
             services.AddIdentity<User, IdentityRole<int>>(options =>
