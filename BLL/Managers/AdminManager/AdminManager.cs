@@ -60,11 +60,12 @@ namespace BLL.Managers.AdminManager
                 .CountAsync(d => !d.IsDeleted && d.Status == DisputeStatus.Opened);
 
             var totalActiveListings = await _context.Listings.CountAsync(l => !l.IsDeleted);
+
             var categoryGrouping = await _context.Listings
                 .AsNoTracking()
                 .Where(l => !l.IsDeleted)
-                .Include(l => l.Category)
-                .GroupBy(l => l.Category.Name)
+                // التعديل الأول: حماية من الـ Null لو مفيش Category
+                .GroupBy(l => l.Category != null ? l.Category.Name : "غير محدد")
                 .Select(g => new
                 {
                     CategoryName = g.Key,
@@ -85,7 +86,8 @@ namespace BLL.Managers.AdminManager
                 .Take(5)
                 .Select(a => new RecentEventDto
                 {
-                    AdminName = a.Admin!.Name,
+                    // التعديل التاني: حماية لو السجل ده ملوش أدمن (أكشن من النظام نفسه)
+                    AdminName = a.Admin != null ? a.Admin.Name : "النظام",
                     ActionDescription = a.Action,
                     TargetEntity = a.TargetEntity,
                     Time = a.CreatedAt.ToString("HH:mm")
@@ -105,7 +107,6 @@ namespace BLL.Managers.AdminManager
 
             return BaseResponse<DashboardStatsDto>.Success(stats, "تم استرجاع بيانات لوحة التحكم بنجاح.");
         }
-
         public async Task<BaseResponse<IEnumerable<PendingKybDto>>> GetPendingKybRequestsAsync()
         {
             var pendingCases = await _context.VerificationCases
