@@ -84,58 +84,58 @@ namespace BLL.Seeding
 
             // ── 2. Listings ─────────────────────────────────────────────────────────────────────
             var lSteelScrap = AddListing(steel.factory, Cat("Steel Scrap") ?? Cat("Metals"), "برادة حديد نقية خالية من الشوائب",
-                "برادة حديد ناتجة عن عمليات الخراطة والتشغيل، نسبة نقاء عالية تصل إلى 98%، مناسبة لإعادة الصهر مباشرة. متوفرة بشكل دوري شهرياً.",
-                "حديد", MaterialCondition.ByProduct, 20, "طن", 3400, 3800, now.AddDays(-28), $"{Img}/c_scale,w_800/sample.jpg");
+                   "برادة حديد ناتجة عن عمليات الخراطة والتشغيل، نسبة نقاء عالية تصل إلى 98%، مناسبة لإعادة الصهر مباشرة. متوفرة بشكل دوري شهرياً.",
+                   "حديد", MaterialCondition.ByProduct, 20, "طن", 3400, 3800, now.AddDays(-28), "https://images.unsplash.com/photo-1530982011887-362244ea9d67?auto=format&fit=crop&w=800&q=80");
 
             var lAluminum = AddListing(steel.factory, Cat("Aluminium Scrap") ?? Cat("Metals"), "خردة ألومنيوم مصنفة (كانز مكبوس)",
                 "بالات كانز ألومنيوم مكبوسة ومنظفة، وزن البالة 25 كجم تقريباً، جاهزة للصهر. شهادة تحليل متاحة عند الطلب.",
-                "ألومنيوم", MaterialCondition.Scrap, 8, "طن", 52000, 56000, now.AddDays(-21), $"{Img}/c_scale,w_800/sample.jpg");
+                "ألومنيوم", MaterialCondition.Scrap, 8, "طن", 52000, 56000, now.AddDays(-21), "https://images.unsplash.com/photo-1558694440-03ade9215d7b?auto=format&fit=crop&w=800&q=80");
 
             var lPet = AddListing(plastics.factory, Cat("PET") ?? Cat("Plastics"), "هالك بلاستيك PET مجروش ومغسول",
                 "PET مجروش ناتج عن زجاجات مياه شفافة، مغسول غسيل ساخن ومجفف، نسبة الشوائب أقل من 1%. تعبئة في أجولة جامبو 1 طن.",
-                "PET", MaterialCondition.Scrap, 15, "طن", 14000, 15500, now.AddDays(-25), $"{Img}/c_scale,w_800/sample.jpg");
+                "PET", MaterialCondition.Scrap, 15, "طن", 14000, 15500, now.AddDays(-25), "https://images.unsplash.com/photo-1595278453483-db669b9f71c4?auto=format&fit=crop&w=800&q=80");
 
             var lHdpe = AddListing(plastics.factory, Cat("HDPE") ?? Cat("Plastics"), "HDPE ملون مجروش من عبوات",
                 "بولي إيثيلين عالي الكثافة مجروش من عبوات منظفات ملونة، مفروز حسب اللون، مناسب لإنتاج المواسير والمنتجات المحقونة.",
-                "HDPE", MaterialCondition.Scrap, 12, "طن", 11000, 12500, now.AddDays(-18), $"{Img}/c_scale,w_800/sample.jpg");
+                "HDPE", MaterialCondition.Scrap, 12, "طن", 11000, 12500, now.AddDays(-18), "https://images.unsplash.com/photo-1605600659873-d808a13e4d2a?auto=format&fit=crop&w=800&q=80");
 
             var lPvc = AddListing(plastics.factory, Cat("Plastics"), "راتنج PVC معاد التدوير حبيبات",
                 "حبيبات PVC معاد تدويرها من مخلفات المواسير والكابلات، درجة صلابة متوسطة، مناسبة للبثق. متوفر عينات للاختبار.",
-                "PVC", MaterialCondition.ByProduct, 10, "طن", 18000, 21000, now.AddDays(-14), $"{Img}/c_scale,w_800/sample.jpg");
+                "PVC", MaterialCondition.ByProduct, 10, "طن", 18000, 21000, now.AddDays(-14), "https://images.unsplash.com/photo-1518640467705-965ba40b1062?auto=format&fit=crop&w=800&q=80");
 
             var lCarton = AddListing(paper.factory, Cat("Paper / Cardboard"), "بالات كرتون مستعمل درجة أولى OCC",
                 "كرتون مضلع مستعمل مفروز درجة أولى، مكبوس بالات 400-450 كجم، نسبة رطوبة أقل من 10%. تحميل فوري من المخزن.",
-                "كرتون", MaterialCondition.Used, 30, "طن", 3800, 4200, now.AddDays(-20), $"{Img}/w_800,h_600,c_crop/sample.jpg");
+                "كرتون", MaterialCondition.Used, 30, "طن", 3800, 4200, now.AddDays(-20), "https://images.unsplash.com/photo-1603912699214-927ce90bbd11?auto=format&fit=crop&w=800&q=80");
 
             var lPaperWhite = AddListing(paper.factory, Cat("Paper / Cardboard"), "روائع ورق أبيض من المطابع",
                 "قصاصات ورق أبيض خالٍ من الأحبار الثقيلة ناتجة عن خطوط القص بالمطابع، مناسبة لإنتاج ورق التيشو.",
-                "ورق أبيض", MaterialCondition.ByProduct, 6, "طن", 8500, 9500, now.AddDays(-12), $"{Img}/w_800,h_600,c_crop/sample.jpg");
+                "ورق أبيض", MaterialCondition.ByProduct, 6, "طن", 8500, 9500, now.AddDays(-12), "https://images.unsplash.com/photo-1586075010923-2dd4570fb338?auto=format&fit=crop&w=800&q=80");
 
             var lFabric = AddListing(textiles.factory, Cat("Textiles"), "بقايا أقمشة قطنية من خطوط الإنتاج",
                 "روائع قماش قطني 100% متعددة الألوان من قصّات خطوط الإنتاج، مناسبة لإنتاج الخيوط المعاد تدويرها أو الحشوات.",
-                "قطن", MaterialCondition.ByProduct, 5, "طن", 6000, 7500, now.AddDays(-10), $"{Img}/c_scale,w_800/sample.jpg");
+                "قطن", MaterialCondition.ByProduct, 5, "طن", 6000, 7500, now.AddDays(-10), "https://images.unsplash.com/photo-1528301721190-bf66e54619a9?auto=format&fit=crop&w=800&q=80");
 
             var lYarn = AddListing(textiles.factory, Cat("Textiles"), "خيوط بوليستر هالك مصانع",
                 "بكرات خيوط بوليستر غير مطابقة للمواصفات، صالحة لإعادة التدوير أو الاستخدامات الصناعية الثانوية.",
-                "بوليستر", MaterialCondition.Scrap, 3, "طن", 9000, 11000, now.AddDays(-8), $"{Img}/c_scale,w_800/sample.jpg");
+                "بوليستر", MaterialCondition.Scrap, 3, "طن", 9000, 11000, now.AddDays(-8), "https://images.unsplash.com/photo-1606722590583-6951b5ea92ad?auto=format&fit=crop&w=800&q=80");
 
             var lSolvent = AddListing(chemicals.factory, Cat("Chemicals"), "مذيبات عضوية مستعملة قابلة للتقطير",
                 "مذيبات عضوية مستعملة من خطوط الدهانات، قابلة لإعادة التقطير والاستخدام، تسليم في براميل 200 لتر محكمة الغلق.",
-                "مذيبات", MaterialCondition.Used, 4, "طن", 12000, 15000, now.AddDays(-6), $"{Img}/c_scale,w_800/sample.jpg");
+                "مذيبات", MaterialCondition.Used, 4, "طن", 12000, 15000, now.AddDays(-6), "https://images.unsplash.com/photo-1584820927498-cafea6eb43e9?auto=format&fit=crop&w=800&q=80");
 
             var lGlass = AddListing(chemicals.factory, Cat("Glass"), "كسر زجاج أبيض مفروز",
                 "كسر زجاج أبيض شفاف مفروز وخالٍ من الأغطية المعدنية، مناسب لمصانع الزجاج والعوازل.",
-                "زجاج", MaterialCondition.Scrap, 18, "طن", 1500, 1900, now.AddDays(-16), $"{Img}/w_800,h_600,c_crop/sample.jpg");
+                "زجاج", MaterialCondition.Scrap, 18, "طن", 1500, 1900, now.AddDays(-16), "https://images.unsplash.com/photo-1517420879524-86d64ac2f339?auto=format&fit=crop&w=800&q=80");
 
-            // Listings still waiting for admin approval — for the pending-listings demo screen.
+            // Listings still waiting for admin approval
             var lPendingWood = AddListing(paper.factory, Cat("Wood"), "طبالي خشب مستعملة 120×100",
                 "طبالي خشب أوروبية مستعملة بحالة جيدة، حمولة حتى 1500 كجم، مناسبة لإعادة الاستخدام المباشر.",
-                "خشب", MaterialCondition.Used, 200, "قطعة", 90, 120, publishedAt: null, $"{Img}/c_scale,w_800/sample.jpg",
+                "خشب", MaterialCondition.Used, 200, "قطعة", 90, 120, publishedAt: null, "https://images.unsplash.com/photo-1533090481720-856c6e3c1fdc?auto=format&fit=crop&w=800&q=80",
                 status: ListingStatus.PendingApproval);
 
             var lPendingRubber = AddListing(steel.factory, Cat("Rubber"), "مخلفات مطاط صناعي EPDM",
                 "قصاصات مطاط EPDM ناتجة عن خطوط إنتاج العوازل، مناسبة للطحن وإنتاج الأرضيات المطاطية.",
-                "مطاط", MaterialCondition.ByProduct, 7, "طن", 4500, 6000, publishedAt: null, $"{Img}/c_scale,w_800/sample.jpg",
+                "مطاط", MaterialCondition.ByProduct, 7, "طن", 4500, 6000, publishedAt: null, "https://images.unsplash.com/photo-1610662657731-dc2de2b56e9c?auto=format&fit=crop&w=800&q=80",
                 status: ListingStatus.PendingApproval);
 
             await _db.SaveChangesAsync();
