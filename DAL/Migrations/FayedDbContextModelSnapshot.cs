@@ -1033,6 +1033,9 @@ namespace DAL.Migrations
                     b.Property<string>("BuyerMessage")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
 

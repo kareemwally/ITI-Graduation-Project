@@ -88,7 +88,7 @@ namespace Fayed_API.Services
         {
             var pendingConfirmations = await uow.Repository<Order>().Query()
                 .Include(o => o.Listing)
-                .Where(o => o.Status == OrderStatus.InProgress
+                .Where(o => (o.Status == OrderStatus.BuyerPaid || o.Status == OrderStatus.InProgress)
                          && !o.IsDisputed
                          && o.IsDownPaymentPaid
                          && o.DeliveryDate != null
@@ -126,7 +126,7 @@ namespace Fayed_API.Services
         {
             var escrowOrders = await uow.Repository<Order>().Query()
                 .Include(o => o.Listing)
-                .Where(o => o.Status == OrderStatus.InProgress
+                .Where(o => (o.Status == OrderStatus.BuyerPaid || o.Status == OrderStatus.InProgress)
                          && !o.IsDisputed
                          && o.IsDownPaymentPaid
                          && o.EscrowReleaseAt != null

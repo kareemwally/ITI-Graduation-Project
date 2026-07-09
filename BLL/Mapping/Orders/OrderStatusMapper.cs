@@ -12,8 +12,10 @@ namespace BLL.Mapping.Orders
                 OrderStatus.InProgress => "قيد التشغيل",
                 OrderStatus.Completed => "مكتمل",
                 OrderStatus.Cancelled => "ملغي",
-                OrderStatus.ContractReview => "قيد التشغيل",
-                OrderStatus.PaymentPending => "قيد التشغيل",
+                OrderStatus.ContractReview => "العقد قيد المراجعة",
+                OrderStatus.PaymentPending => "بانتظار دفع العربون",
+                OrderStatus.BuyerPaid => "قيد التجهيز",
+                OrderStatus.PayoutSent => "تم تحويل المستحقات",
                 _ => "قيد التشغيل"
             };
         }

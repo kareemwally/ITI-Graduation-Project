@@ -32,7 +32,7 @@ namespace Fayed_API.Controllers
             return response.IsSuccess ? Ok(response) : BadRequest(response);
         }
 
-        // 2. رد المورد على العقد (قبول أو رفض)
+        // 2. رد المورد على العرض المبدئي (قبول = فتح محادثة تفاوض / رفض = إخطار المشتري)
         [HttpPut("{id}/respond")]
         public async Task<IActionResult> RespondToOffer(int id, [FromQuery] bool isAccepted)
         {
@@ -46,7 +46,21 @@ namespace Fayed_API.Controllers
             return response.IsSuccess ? Ok(response) : BadRequest(response);
         }
 
-        // 3. جلب العروض اللي أنا (كمشتري) بعتها
+        // 3. سحب المشتري لعرضه المعلق
+        [HttpPut("{id}/withdraw")]
+        public async Task<IActionResult> WithdrawOffer(int id)
+        {
+            var rawBuyerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(rawBuyerId) || !int.TryParse(rawBuyerId, out int buyerId))
+            {
+                return Unauthorized(new { IsSuccess = false, Message = "غير مصرح لك بالقيام بهذه العملية." });
+            }
+
+            var response = await _offerManager.WithdrawOfferAsync(id, buyerId);
+            return response.IsSuccess ? Ok(response) : BadRequest(response);
+        }
+
+        // 4. جلب العروض اللي أنا (كمشتري) بعتها
         [HttpGet("my-sent-offers")]
         public async Task<IActionResult> GetMySentOffers()
         {
@@ -60,7 +74,7 @@ namespace Fayed_API.Controllers
             return Ok(response);
         }
 
-        // 4. جلب العروض اللي جاتني (كمورد) على إعلانات مصنعي
+        // 5. جلب العروض اللي جاتني (كمورد) على إعلانات مصنعي
         [HttpGet("my-received-offers")]
         public async Task<IActionResult> GetMyReceivedOffers()
         {

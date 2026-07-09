@@ -304,9 +304,9 @@ namespace BLL.Managers
 
         /// <summary>
         /// Executes the shared payment completion logic inside a database transaction:
-        /// marks the down payment as paid, updates the order status to InProgress,
+        /// marks the down payment as paid, moves the order to BuyerPaid ("قيد التجهيز" —
+        /// the money is held in escrow while the seller prepares the shipment),
         /// generates and uploads the final contract PDF, and creates a freeze wallet transaction.
-        /// Notifications are sent by the caller.
         /// </summary>
         private async Task CompletePaymentAsync(Order order)
         {
@@ -315,7 +315,7 @@ namespace BLL.Managers
             {
                 order.IsDownPaymentPaid = true;
                 order.BuyerSignedAt = DateTime.UtcNow;
-                order.Status = OrderStatus.InProgress;
+                order.Status = OrderStatus.BuyerPaid;
 
                 await GenerateAndUploadContractPdfAsync(order, signedByBuyer: true, signedBySeller: true);
 
@@ -352,15 +352,15 @@ namespace BLL.Managers
 
             await _notificationService.SendNotificationAsync(
                 order.SellerId,
-                "تم دفع العربون",
-                $"تم دفع العربون ({_settings.DownPaymentPercentage * 100}%) على {listingTitle}. العقد ساري المفعول.",
+                "تم دفع العربون — الطلب قيد التجهيز",
+                $"قام المشتري بدفع العربون ({_settings.DownPaymentPercentage * 100}%) على {listingTitle}. العقد ساري المفعول والطلب الآن \"قيد التجهيز\" — يمكنك متابعة طلبك النشط.",
                 "down_payment_received",
                 $"/orders/{order.Id}");
 
             await _notificationService.SendNotificationAsync(
                 order.BuyerId,
                 "تم دفع العربون",
-                $"تم دفع العربون بنجاح على {listingTitle}. يمكنك متابعة الطلب.",
+                $"تم دفع العربون بنجاح على {listingTitle}. طلبك الآن \"قيد التجهيز\" ويمكنك متابعته.",
                 "payment_confirmed",
                 $"/orders/{order.Id}");
         }
