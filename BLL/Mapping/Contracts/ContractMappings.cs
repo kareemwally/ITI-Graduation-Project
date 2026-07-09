@@ -106,6 +106,7 @@ namespace BLL.Mapping.Contracts
                 ListingId = order.ListingId,
                 ListingTitle = order.Listing?.Title ?? string.Empty,
                 Status = order.Status.ToArabicStatus(),
+                StatusCode = order.Status.ToString(),
                 Buyer = order.Buyer.ToPartyInfoDto(order.Buyer.Factory),
                 Seller = order.Seller.ToPartyInfoDto(order.Seller.Factory),
                 AgreedQuantity = order.AgreedQuantity,

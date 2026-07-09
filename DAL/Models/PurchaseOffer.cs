@@ -31,6 +31,9 @@ namespace DAL.Models
         // حالة العرض
         public OfferStatus Status { get; set; } = OfferStatus.Pending;
 
+        // تاريخ إرسال العرض (يظهر للطرفين في شاشات العروض)
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
         public bool IsDeleted { get; set; }
         public DateTime? DeletedAt { get; set; }
     }

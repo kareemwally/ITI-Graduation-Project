@@ -93,11 +93,12 @@ namespace BLL.Managers
             if (listing.Factory == null)
                 return BaseResponse<ChatDetailsDto>.Failure("المصنع صاحب الخامة غير موجود.");
 
+            // إنشاء المحادثة idempotent: لو فيه محادثة قائمة لنفس (الخامة، المشتري) نرجعها بدلاً من الفشل
             var existingChat = await _uow.Repository<Chat>().Query()
                 .FirstOrDefaultAsync(c => c.ListingId == dto.ListingId && c.BuyerId == currentUserId);
 
             if (existingChat != null)
-                return BaseResponse<ChatDetailsDto>.Failure("محادثة مفتوحة بالفعل لهذه الخامة.");
+                return await GetChatDetailsAsync(existingChat.Id, currentUserId);
 
             var chat = new Chat
             {
@@ -227,18 +228,29 @@ namespace BLL.Managers
                             && o.Status != OrderStatus.Completed);
 
             if (existingOrder)
-                return BaseResponse<GenerateContractFromChatResponseDto>.Failure("There is already an active order for this listing. Please use the existing order.");
+                return BaseResponse<GenerateContractFromChatResponseDto>.Failure("يوجد طلب نشط بالفعل لهذه الخامة. استخدم الطلب الموجود.");
 
-            // Use MinPrice as default; buyer can adjust in contract form
-            var defaultPrice = chat.Listing.MinPrice;
-            var totalPrice = defaultPrice * chat.Listing.Quantity;
+            // نملأ العقد مبدئياً من آخر عرض شراء مقبول بين الطرفين على نفس الخامة (إن وجد)،
+            // وإلا نستخدم بيانات الإعلان كافتراضي — والمشتري يعدّلها في نموذج العقد.
+            var acceptedOffer = await _uow.Repository<PurchaseOffer>().Query()
+                .AsNoTracking()
+                .Where(o => o.ListingId == chat.ListingId
+                         && o.BuyerId == chat.BuyerId
+                         && o.Status == OfferStatus.Accepted
+                         && !o.IsDeleted)
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefaultAsync();
+
+            var defaultQuantity = acceptedOffer?.RequestedQuantity ?? chat.Listing.Quantity;
+            var defaultPrice = acceptedOffer?.OfferedPricePerTon ?? chat.Listing.MinPrice;
+            var totalPrice = defaultPrice * defaultQuantity;
 
             var order = new Order
             {
                 ListingId = chat.ListingId,
                 BuyerId = chat.BuyerId,
                 SellerId = chat.SellerId,
-                AgreedQuantity = chat.Listing.Quantity,
+                AgreedQuantity = defaultQuantity,
                 AgreedPricePerUnit = defaultPrice,
                 AgreedTotalPrice = totalPrice,
                 Status = OrderStatus.InProgress,

@@ -65,7 +65,7 @@ namespace BLL.Managers
                 .AsNoTracking()
                 .Include(o => o.Listing)
                 .Where(o => o.BuyerId == currentUserId &&
-                            o.Status == OrderStatus.InProgress)
+                            (o.Status == OrderStatus.InProgress || o.Status == OrderStatus.BuyerPaid))
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync();
 
@@ -79,7 +79,7 @@ namespace BLL.Managers
                 .AsNoTracking()
                 .Include(o => o.Listing)
                 .Where(o => o.SellerId == currentUserId &&
-                            o.Status == OrderStatus.InProgress)
+                            (o.Status == OrderStatus.InProgress || o.Status == OrderStatus.BuyerPaid))
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync();
 
@@ -100,8 +100,8 @@ namespace BLL.Managers
             if (order.BuyerId != currentUserId && order.SellerId != currentUserId)
                 throw new OfferAccessDeniedException();
 
-            if (order.Status != OrderStatus.InProgress)
-                throw new InvalidOrderStateException("هذا الطلب ليس قيد التشغيل.");
+            if (order.Status != OrderStatus.InProgress && order.Status != OrderStatus.BuyerPaid)
+                throw new InvalidOrderStateException("هذا الطلب ليس قيد التشغيل أو التجهيز.");
 
             var role = order.BuyerId == currentUserId ? PartyRole.Buyer : PartyRole.Seller;
             return BaseResponse<ActiveOrderDetailDto>.Success(order.ToActiveOrderDetailDto(role), "تم جلب تفاصيل الطلب.");
@@ -120,8 +120,8 @@ namespace BLL.Managers
             if (order.SellerId != currentUserId)
                 throw new OfferAccessDeniedException();
 
-            if (order.Status != OrderStatus.InProgress)
-                throw new InvalidOrderStateException("يمكن إكمال الطلبات قيد التشغيل فقط.");
+            if (order.Status != OrderStatus.InProgress && order.Status != OrderStatus.BuyerPaid)
+                throw new InvalidOrderStateException("يمكن إكمال الطلبات قيد التشغيل أو التجهيز فقط.");
 
             order.Status = OrderStatus.Completed;
 

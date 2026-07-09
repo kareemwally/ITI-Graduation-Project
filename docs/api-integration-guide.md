@@ -662,65 +662,144 @@
 
 ---
 
-## 💰 عروض الشراء (Purchase Offers)
+## 💰 عروض الشراء المبدئية (Preliminary Purchase Offers)
 
 ### BASE URL: `/api/PurchaseOffers`
 ### المصادقة: ✅ — جميع الـ endpoints تتطلب Bearer Token
 
-> **ملاحظة:** هذا الـ Controller يتبع نمطاً قديماً في الأسماء. يُستخدم لعرض شراء يرسله المشتري إلى مورد معين على إعلان محدد.
+> **سير العمل الكامل (Preliminary Offer Flow):**
+>
+> ```
+> المشتري يرسل عرضاً مبدئياً
+>         ↓ (إشعار offer_received للمورد)
+> المورد يقبل أو يرفض
+>         ├─ رفض ← إشعار offer_rejected للمشتري (ينتهي المسار)
+>         └─ قبول ← تُفتح محادثة تفاوض تلقائياً + إشعار offer_accepted للمشتري برابط المحادثة
+>                 ↓
+> التفاوض في المحادثة ← المشتري (فقط) يضغط "إنشاء عقد" ← POST /api/chats/{chatId}/generate-contract
+> ```
+>
+> **مهم:** قبول العرض المبدئي **لا ينشئ طلباً (Order)** — الطلب يُنشأ لاحقاً من داخل المحادثة عند إنشاء العقد.
 
 ---
 
-#### 5.1 إرسال عرض شراء — `POST /api/PurchaseOffers/create`
+#### 5.1 إرسال عرض شراء مبدئي — `POST /api/PurchaseOffers/create`
 
 **شرح العمل:**  
-يقوم المشتري بإرسال عرض شراء لمورد على إعلان معين، ويحدد الكمية والسعر المطلوب.
+يقوم المشتري بإرسال عرض شراء مبدئي لمورد على إعلان معين، ويحدد الكمية والسعر المطلوب. يُرسل إشعار `offer_received` للمورد فوراً (داخل التطبيق + SignalR + بريد إلكتروني). لا يمكن إرسال عرض جديد بينما لديك عرض معلق على نفس الخامة.
 
 **Request Payload:**
 
 ```json
 {
   "listingId": 1,
-  "message": "مرحباً، أريد شراء 1000 كجم من البولي إيثيلين",
-  "quantity": 1000,
-  "pricePerUnit": 24.50
+  "requestedQuantity": 1000,
+  "offeredPricePerTon": 24.50,
+  "buyerMessage": "مرحباً، أريد شراء 1000 طن من البولي إيثيلين"
 }
 ```
+
+| الحقل | النوع | إجباري | التحقق |
+|-------|-------|--------|--------|
+| `listingId` | `int` | ✅ | معرف إعلان موجود |
+| `requestedQuantity` | `decimal` | ✅ | > 0 وأقل من الكمية المتاحة |
+| `offeredPricePerTon` | `decimal` | ✅ | > 0 |
+| `buyerMessage` | `string` | ❌ | حد أقصى 1000 حرف |
 
 **Success Response (200 OK):**
 
 ```json
 {
   "isSuccess": true,
-  "message": "تم إرسال عرض الشراء بنجاح."
+  "data": true,
+  "message": "تم إرسال العرض بنجاح."
 }
 ```
 
 **Frontend UI Instructions:**
 
 1. أضف زر "إرسال عرض شراء" في صفحة تفاصيل الإعلان
-2. افتح modal صغير يحتوي على حقول: الكمية، السعر للوحدة، رسالة اختيارية
+2. افتح modal صغير يحتوي على حقول: الكمية، السعر للطن، رسالة اختيارية
 3. **عند النجاح:** اعرض Toast أخضر "تم إرسال العرض"
-4. **التنقل:** ابقَ في نفس الصفحة
+4. **عند الفشل (عرض معلق):** اعرض رسالة الخطأ "لديك عرض معلق بالفعل على هذه الخامة"
+5. **التنقل:** ابقَ في نفس الصفحة
 
 ---
 
 #### 5.2 رد المورد على العرض — `PUT /api/PurchaseOffers/{id}/respond?isAccepted=true|false`
 
 **شرح العمل:**  
-يقبل المورد أو يرفض عرض الشراء الوارد.
+يقبل المورد أو يرفض عرض الشراء المبدئي الوارد.
+- **القبول:** تُفتح محادثة تفاوض تلقائياً بين الطرفين (أو يُعاد فتح المحادثة القائمة) مع رسالة ترحيبية من المورد، ويُرسل إشعار `offer_accepted` للمشتري برابط المحادثة. **لا يُنشأ طلب في هذه المرحلة.**
+- **الرفض:** يُرسل إشعار `offer_rejected` للمشتري.
+
+**Success Response (200 OK):**
+
+```json
+{
+  "statusCode": 200,
+  "isSuccess": true,
+  "message": "تم قبول العرض وفتح محادثة التفاوض مع المشتري.",
+  "data": {
+    "offerId": 12,
+    "isAccepted": true,
+    "chatId": 10
+  }
+}
+```
+
+> عند الرفض تكون `isAccepted: false` و `chatId: null`.
 
 **Frontend UI Instructions:**
 
-1. في صفحة "العروض الواردة" (`/received-offers`)، اعرض زرين: "قبول" و"رفض"
-2. **عند القبول:** يتحول العرض إلى أمر (Order) — اعرض Toast "تم قبول العرض، تم إنشاء الطلب"
-3. **عند الرفض:** اعرض Toast "تم رفض العرض"
+1. في تبويب "العروض المستلمة" في صفحة العروض، اعرض زرين: "قبول" و"رفض"
+2. **عند القبول:** وجّه المورد مباشرة إلى المحادثة `/chat/{data.chatId}` — اعرض Toast "تم قبول العرض وفتح محادثة التفاوض"
+3. **عند الرفض:** اعرض Toast "تم رفض العرض وإخطار المشتري"
 
 ---
 
-#### 5.3 العروض التي أرسلتها — `GET /api/PurchaseOffers/my-sent-offers`
+#### 5.3 سحب عرض معلق — `PUT /api/PurchaseOffers/{id}/withdraw`
 
-#### 5.4 العروض التي تلقيتها — `GET /api/PurchaseOffers/my-received-offers`
+**شرح العمل:**  
+يسحب المشتري عرضه المبدئي طالما لم يرد عليه المورد بعد (الحالة `Pending` فقط). يُرسل إشعار `offer_updated` للمورد.
+
+**Success Response (200 OK):** `{ "isSuccess": true, "message": "تم سحب العرض بنجاح." }`
+
+---
+
+#### 5.4 العروض التي أرسلتها — `GET /api/PurchaseOffers/my-sent-offers`
+
+#### 5.5 العروض التي تلقيتها — `GET /api/PurchaseOffers/my-received-offers`
+
+**Success Response (200 OK)** — قائمة `PurchaseOfferDto`:
+
+```json
+{
+  "isSuccess": true,
+  "data": [
+    {
+      "id": 12,
+      "listingId": 1,
+      "listingTitle": "بولي إيثيلين عالي الكثافة",
+      "buyerId": 10,
+      "requestedQuantity": 1000,
+      "offeredPricePerTon": 24.50,
+      "totalValue": 24500,
+      "buyerMessage": "مرحباً، أريد شراء 1000 طن",
+      "status": "Pending",
+      "counterpartyCode": "FYD-2010",
+      "createdAt": "2026-07-06T10:30:00Z",
+      "chatId": null
+    }
+  ]
+}
+```
+
+| الحقل | الشرح |
+|-------|-------|
+| `status` | `Pending`, `Accepted`, `Rejected`, `Withdrawn` |
+| `counterpartyCode` | كود الطرف الآخر (للمشتري: كود المورد — للمورد: كود المشتري) |
+| `chatId` | معرف محادثة التفاوض إن وُجدت (تظهر بعد قبول العرض) — استخدمه لزر "فتح المحادثة" |
 
 ---
 
@@ -802,8 +881,15 @@
 سير عمل العقد الكامل:
 
 ```
-InProgress → ContractReview → PaymentPending → InProgress (بعد الدفع)
+InProgress (تفاوض/مسودة) → ContractReview (مراجعة المورد) → PaymentPending (بانتظار العربون) → BuyerPaid "قيد التجهيز" (بعد الدفع)
 ```
+
+| المرحلة | `statusCode` | الحالة بالعربية | مَن يتحرك؟ |
+|---------|--------------|------------------|------------|
+| المشتري أنشأ الطلب من المحادثة ويعبّئ العقد | `InProgress` | قيد التشغيل | المشتري يقدّم العقد |
+| العقد مُقدَّم وينتظر مراجعة المورد | `ContractReview` | العقد قيد المراجعة | المورد يقبل أو يرفض بسبب |
+| المورد وقّع العقد | `PaymentPending` | بانتظار دفع العربون | المشتري يدفع العربون |
+| المشتري دفع العربون (المبلغ في الضمان) | `BuyerPaid` | **قيد التجهيز** | المورد يجهّز الشحنة ويتابع طلبه النشط |
 
 ---
 
@@ -901,6 +987,10 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 يستعيد العقد الحالي (لكلا الطرفين — المشتري والبائع) مع جميع التفاصيل والتوقيعات وحالة الدفع.
 
 **Success Response (200 OK):** — `ContractResponseDto` كامل
+
+> **مهم:** يحتوي الرد على حقلين للحالة:
+> - `status`: نص عربي للعرض المباشر (مثل "قيد التجهيز")
+> - `statusCode`: قيمة ثابتة للمنطق البرمجي (`InProgress`, `ContractReview`, `PaymentPending`, `BuyerPaid`, `Completed`, `Cancelled`) — استخدمها لإظهار/إخفاء الأزرار وليس النص العربي
 
 **Frontend UI Instructions:**
 
@@ -1084,6 +1174,14 @@ InProgress → ContractReview → PaymentPending → InProgress (بعد الدف
 5. **عند الفشل:**
    - اعرض Toast أحمر مع رسالة الخطأ
    - إذا كان الخطأ في `amount`، أعد توجيه المستخدم إلى ملخص الدفع
+
+**ماذا يحدث في الباك إند بعد الدفع الناجح؟**
+
+1. حالة الطلب تتغير إلى `BuyerPaid` وتظهر للطرفين بالعربية **"قيد التجهيز"**
+2. المبلغ يُجمّد في محفظة الضمان (Escrow Freeze Transaction)
+3. يُرسل إشعار `down_payment_received` للمورد: "قام المشتري بدفع العربون... يمكنك متابعة طلبك النشط" برابط `/orders/{orderId}`
+4. يُرسل إشعار `payment_confirmed` للمشتري
+5. يُرفع عقد PDF النهائي بتوقيعَي الطرفين على Cloudinary
 
 ---
 
@@ -1522,7 +1620,8 @@ wss://{base_url}/hubs/chat?access_token={jwt_token}
 
 | اسم الحدث | الباي لود | الشرح |
 |-----------|-----------|-------|
-| `NewMessage` | `MessageDto` | رسالة جديدة في المحادثة (يجب الانضمام إلى `chat_{chatId}` أولاً) |
+| `ReceiveMessage` | `MessageDto` | رسالة جديدة في المحادثة (يجب الانضمام إلى `chat_{chatId}` أولاً) |
+| `ChatListUpdated` | `{ chatId, lastMessage }` | تحديث قائمة المحادثات (يصل لمجموعة `user_{userId}` دون الحاجة لفتح المحادثة) |
 
 **MessageDto:**
 
@@ -1549,12 +1648,13 @@ const connection = new signalR.HubConnectionBuilder()
   .build();
 
 // استمع للرسائل الجديدة
-connection.on("NewMessage", (message) => {
-  if (currentChatId === message.chatId) {
-    addMessageToChat(message);
-  } else {
-    showChatNotification(message);
-  }
+connection.on("ReceiveMessage", (message) => {
+  addMessageToChat(message); // يصل فقط لمن انضم إلى غرفة المحادثة chat_{chatId}
+});
+
+// تحديث قائمة المحادثات (يصل دائماً لمجموعة user_{userId})
+connection.on("ChatListUpdated", ({ chatId, lastMessage }) => {
+  refreshChatListEntry(chatId, lastMessage);
 });
 
 // انضم لغرفة المحادثة عند فتحها
@@ -1580,27 +1680,27 @@ function openChat(chatId) {
 
 ## 📊 جدول أنواع الإشعارات الكامل
 
-| نوع الإشعار (`type`) | متى يُرسل؟ | إلى من؟ | يُرسل إيميل؟ |
-|---------------------|------------|---------|-------------|
-| `offer_received` | وصول عرض شراء جديد | البائع | ✅ |
-| `offer_accepted` | قبول العرض | المشتري | ✅ |
-| `offer_rejected` | رفض العرض | المشتري | ✅ |
-| `offer_updated` | تحديث العرض | الطرف الآخر | ✅ |
-| `order_created` | إنشاء طلب جديد | البائع | ✅ |
-| `order_completed` | اكتمال الطلب | الطرفين | ✅ |
-| `order_cancelled` | إلغاء الطلب | الطرفين | ✅ |
-| `down_payment_received` | دفع العربون | البائع | ✅ |
-| `payment_confirmed` | تأكيد الدفع | المشتري | ✅ |
-| `contract_generated` | إنشاء عقد جديد | المورد | ✅ |
-| `contract_accepted` | قبول العقد | المشتري | ✅ |
-| `contract_declined` | رفض العقد | المشتري | ✅ |
-| `delivery_confirmed` | تأكيد التسليم | الطرفين | ✅ |
-| `escrow_released` | تحرير العربون | المورد | ✅ |
-| `commission_deducted` | خصم العمولة | المورد | ✅ |
-| `account_verified` | توثيق الحساب | المستخدم | ✅ |
-| `account_rejected` | رفض التوثيق | المستخدم | ✅ |
-| `dispute_filed` | فتح نزاع | الطرف الآخر + الأدمن | ✅ |
-| `dispute_resolved` | حل النزاع | الطرفين | ✅ |
+| نوع الإشعار (`type`) | متى يُرسل؟ | إلى من؟ | `relatedLink` | يُرسل إيميل؟ |
+|---------------------|------------|---------|---------------|-------------|
+| `offer_received` | وصول عرض شراء مبدئي جديد | البائع | `/offers/received` | ✅ |
+| `offer_accepted` | قبول العرض المبدئي (فتح محادثة التفاوض) | المشتري | `/chat/{chatId}` | ✅ |
+| `offer_rejected` | رفض العرض المبدئي | المشتري | `/offers/sent` | ✅ |
+| `offer_updated` | تحديث/سحب العرض | الطرف الآخر | `/offers/received` | ✅ |
+| `order_created` | إنشاء طلب جديد | البائع | `/orders/{id}` | ✅ |
+| `order_completed` | اكتمال الطلب | الطرفين | `/orders/{id}` | ✅ |
+| `order_cancelled` | إلغاء الطلب | الطرفين | — | ✅ |
+| `down_payment_received` | دفع العربون — الطلب "قيد التجهيز" | البائع | `/orders/{id}` | ✅ |
+| `payment_confirmed` | تأكيد الدفع | المشتري | `/orders/{id}` | ✅ |
+| `contract_generated` | المشتري قدّم عقداً للمراجعة | المورد | `/orders/{id}/contract` | ✅ |
+| `contract_accepted` | قبول العقد — ادفع العربون | المشتري | `/orders/{id}/payment` | ✅ |
+| `contract_declined` | رفض العقد مع السبب | المشتري | `/orders/{id}/contract` | ✅ |
+| `delivery_confirmed` | تأكيد التسليم | الطرفين | `/orders/{id}` | ✅ |
+| `escrow_released` | تحرير العربون | المورد | `/orders/{id}` | ✅ |
+| `commission_deducted` | خصم العمولة | المورد | `/orders/{id}` | ✅ |
+| `account_verified` | توثيق الحساب | المستخدم | — | ✅ |
+| `account_rejected` | رفض التوثيق | المستخدم | — | ✅ |
+| `dispute_filed` | فتح نزاع | الطرف الآخر + الأدمن | — | ✅ |
+| `dispute_resolved` | حل النزاع | الطرفين | — | ✅ |
 
 ---
 
